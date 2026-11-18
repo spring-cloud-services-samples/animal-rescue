@@ -1,13 +1,18 @@
 context('Animal Rescue', () => {
 
-  const username = "alice";
-  const password = "test";
+  const username = Cypress.env('username');
+  const password = Cypress.env('password');
+  // LLM replies can be slow (reasoning models on local hardware): CYPRESS_chatTimeout overrides
+  const chatTimeout = Cypress.env('chatTimeout');
+  // CYPRESS_skipLlm=true skips the tests that need a working AI model behind the chat server
+  const describeWithLlm = Cypress.env('skipLlm') ? describe.skip : describe;
 
   before(() => {
     cy.visit('/');
   });
 
   it('shows animals with "Adopt" buttons disabled on homepage', () => {
+    cy.loadAllAnimals();
     cy.get('.ui.card button')
       .should('have.length', 10)
       .each($button => {
@@ -34,7 +39,7 @@ context('Animal Rescue', () => {
     it('shows an assistant reply after sending a message', () => {
       // The assistant reply comes from the chat server (LLM-backed)
       // or a connection error message if the chat server is not running
-      cy.get('.chat-sidebar-messages .chat-bubble-assistant', {timeout: 15000})
+      cy.get('.chat-sidebar-messages .chat-bubble-assistant', {timeout: chatTimeout})
           .should('exist');
     });
 
@@ -57,7 +62,7 @@ context('Animal Rescue', () => {
     });
   });
 
-  describe('natural language animal inquiry', () => {
+  describeWithLlm('natural language animal inquiry', () => {
 
     before(() => {
       cy.visit('/');
@@ -67,7 +72,7 @@ context('Animal Rescue', () => {
       cy.get('.chat-fab').click();
       cy.get('.chat-sidebar-input input').type('Are there any lazy cats?{enter}');
       // Wait for streamed response -- the assistant bubble should contain markdown content
-      cy.get('.chat-sidebar-messages .chat-bubble-assistant .chat-markdown', {timeout: 30000})
+      cy.get('.chat-sidebar-messages .chat-bubble-assistant .chat-markdown', {timeout: chatTimeout})
           .should('exist');
     });
 
@@ -88,16 +93,18 @@ context('Animal Rescue', () => {
   describe('logged in user', () => {
 
     before(() => {
+      cy.pace(); // earlier tests already loaded the animal list (rate limited); matters when chat replies are instant
       cy.login(username, password);
     });
 
     it('greets user and allows for adoption after logging in', () => {
       cy.location()
         .should(location => {
-          expect(location.pathname).to.eq('/rescue');
+          expect(location.pathname).to.match(/^\/rescue\/?$/);
         });
 
       cy.get('.header-buttons button').should('contain', username);
+      cy.loadAllAnimals();
       cy.get('.ui.card button')
         .should('have.length', 10)
         .each($button => {
@@ -106,6 +113,7 @@ context('Animal Rescue', () => {
     });
 
     it('allows user to adopt animals', () => {
+      cy.pace();
       cy.get('.pending-number')
         .first()
         .then($span => {
@@ -126,6 +134,7 @@ context('Animal Rescue', () => {
     });
 
     it('allows user to edit adoption request', () => {
+      cy.pace();
       cy.get('.ui.card button')
         .first()
         .should('contain', 'Edit Adoption Request')
@@ -143,6 +152,7 @@ context('Animal Rescue', () => {
     });
 
     it('allows user to delete adoption request', () => {
+      cy.pace();
       cy.get('.pending-number')
         .first()
         .then($span => {
@@ -164,15 +174,22 @@ context('Animal Rescue', () => {
     });
 
     it('allows user to log out', () => {
-      cy.contains('Sign out').click();
-      cy.contains('Log Out').click(); // This is the log out page provided by spring security
+      if (Cypress.env('gateway')) {
+        cy.contains('Sign out').click();
+      } else {
+        cy.contains('Sign out').should('be.visible');
+        // the sign out link goes to the backend's own logout page (another origin): log out directly instead
+        cy.request('POST', `${Cypress.env('backendUrl')}/logout`);
+        cy.visit('/');
+      }
       cy.contains('Sign in to adopt');
     });
   });
 
-  describe('adoption via chat', () => {
+  describeWithLlm('adoption via chat', () => {
 
     before(() => {
+      cy.pace(); // the previous test's logout reloaded the animal list
       cy.login(username, password);
     });
 
@@ -182,18 +199,15 @@ context('Animal Rescue', () => {
       cy.get('.chat-sidebar-input input')
           .type('I would like to adopt Chocobo{enter}');
 
-      cy.get('.chat-sidebar-messages .chat-bubble-assistant', {timeout: 30000})
-          .last()
-          .invoke('text')
-          .should('match', /email/i);
+      // cy.contains retries the whole check for the chat timeout: the assistant bubble exists (empty) while the model thinks
+      cy.contains('.chat-sidebar-messages .chat-bubble-assistant', /email/i, {timeout: chatTimeout});
 
       cy.get('.chat-sidebar-input input')
-          .type('alice@example.com{enter}');
+          .type(`${username}@example.com{enter}`);
 
-      cy.get('.chat-sidebar-messages .chat-bubble-assistant', {timeout: 30000})
-          .last()
-          .invoke('text')
-          .should('match', /success|submitted/i);
+      cy.get('.chat-sidebar-messages .chat-bubble-assistant', {timeout: chatTimeout})
+          .should('have.length', 2);
+      cy.contains('.chat-sidebar-messages .chat-bubble-assistant', /success|submitted/i, {timeout: chatTimeout});
     });
 
     after(() => {

@@ -5,8 +5,10 @@
   "main": "index.js",
   "scripts": {
     "open": "cypress open",
+    "open:gateway": "CYPRESS_gateway=true cypress open",
     "lint": "eslint cypress",
-    "test": "wait-on tcp:8080 && wait-on tcp:3000 && cypress run"
+    "test": "wait-on tcp:8080 && wait-on tcp:8081 && wait-on tcp:3000 && cypress run",
+    "test:gateway": "wait-on tcp:8080 tcp:8081 tcp:3000 tcp:8889 tcp:9000 && CYPRESS_gateway=true cypress run"
   },
   "keywords": [],
   "author": "",

@@ -1,4 +1,4 @@
-import React, {useMemo} from 'react';
+import {useMemo} from 'react';
 import DOMPurify from 'dompurify';
 import ReactMarkdown from 'react-markdown';
 import rehypeRaw from 'rehype-raw';
@@ -43,7 +43,7 @@ export default function ChatMarkdown({content}) {
             {parts.map((part, i) =>
                 part.type === 'html'
                     ? <div key={i} dangerouslySetInnerHTML={{__html: DOMPurify.sanitize(part.value)}} />
-                    : <ReactMarkdown key={i} rehypePlugins={[rehypeRaw]}>{part.value}</ReactMarkdown>
+                    : <ReactMarkdown key={i} rehypePlugins={[rehypeRaw]}>{part.value}</ReactMarkdown>,
             )}
         </div>
     );

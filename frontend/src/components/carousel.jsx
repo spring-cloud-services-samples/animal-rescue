@@ -13,7 +13,7 @@ const carousel = () => (
       {
           images.map((image, i) => (
               <div key={i}>
-                  <img src={process.env.PUBLIC_URL + image} alt={`cute-animal-${i}`} />
+                  <img src={import.meta.env.BASE_URL.replace(/\/$/, '') + image} alt={`cute-animal-${i}`} />
               </div>
           ))
       }

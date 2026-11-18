@@ -43,7 +43,7 @@ jobs:
 
       - name: Run tests
         run: |
-          ./scripts/local.sh start --quiet
+          ./scripts/local.sh start --quiet --mock-llm
           ./scripts/local.sh e2e --quiet
           ./scripts/local.sh stop
 
@@ -81,6 +81,9 @@ jobs:
         run: |
           cd e2e
           npm run lint
+
+      - name: Check local gateway routes match api-route-config.json
+        run: node scripts/gen-gateway-routes.mjs --check
 
   publish:
     runs-on: ubuntu-latest

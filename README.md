@@ -87,8 +87,11 @@ profile, so local testing exercises the same flow as Tanzu Platform: SSO login, 
 ./mvnw -N tanzu-spring:launch-stop                  # stop all launched services
 ```
 
-Gateway routes live in [config/application.yaml](config/application.yaml) (read from `./config` by the plugin). They are
-the standalone-gateway YAML translation of the `api-route-config.json` files; keep them in sync when routes change.
+Gateway routes live in [config/application.yaml](config/application.yaml) (read from `./config` by the plugin). That file is
+**generated** from the `api-route-config.json` files by `scripts/gen-gateway-routes.mjs` (`SsoLogin` for `sso-enabled`, filters
+passed through, Tanzu's default `StripPrefix=1` applied where unspecified), so edit the JSON, not the YAML.
+`./scripts/local.sh start --gateway` regenerates it automatically, `./scripts/local.sh gateway-routes` does so on demand,
+and CI runs `node scripts/gen-gateway-routes.mjs --check` to fail if the committed file is stale.
 The `config-server` and `service-registry` components are not used by this sample (and `config-server` needs its own configuration to start).
 
 ### Local security configuration
@@ -105,6 +108,22 @@ In a real deployment with Spring Cloud Gateway on Tanzu Platform, OAuth2 login i
 ./scripts/local.sh backend       # run backend tests only
 ./scripts/local.sh e2e --quiet   # run e2e tests headlessly
 ```
+
+### Fast, deterministic chat tests (mock model)
+
+The chat tests normally need a real AI model, which is slow (minutes per question on a laptop) and nondeterministic. Add
+`--mock-llm` to any of the commands to replace only the *model* with a scripted stand-in
+([e2e/mock-llm/server.mjs](e2e/mock-llm/server.mjs)); the real chat-server, MCP connection, gateway and backend still run:
+
+```bash
+./scripts/local.sh ci --gateway --mock-llm       # backend tests + e2e through the gateway, chat answered by the mock
+./scripts/local.sh start --gateway --mock-llm    # run the app locally with the mock model
+```
+
+The mock calls the real MCP tools (`getAvailableAnimals`, `adoptAnimal`), asks for an email before adopting, and refuses to
+adopt for signed-out users. To use a real model instead, set `OPENAI_BASE_URL`, `OPENAI_API_KEY`, `OPENAI_MODEL` and, for slow
+local models, `OPENAI_TIMEOUT` (for example `15m`) and `CYPRESS_chatTimeout=900000` for the e2e run. Set
+`CYPRESS_skipLlm=true` to skip the model-dependent e2e tests altogether.
 
 For interactive e2e testing:
 
@@ -172,7 +191,7 @@ The frontend is a React SPA pushed with a static buildpack. Key configuration po
 
 1. `homepage` in `package.json` is set to `/rescue`, matching the gateway route path, so all assets are served under `/rescue`.
 2. The "Sign in to adopt" button links to `/rescue/login`, an SSO-enabled gateway path that triggers the OAuth2 flow and redirects back to `/rescue`.
-3. `REACT_APP_BACKEND_BASE_URI` is set to `/backend`, matching the backend's gateway route path.
+3. `VITE_BACKEND_BASE_URI` is set to `/api` at build time (see `frontend/package.json`), matching the backend's gateway route path.
 
 ## Application Walkthrough
 

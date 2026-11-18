@@ -15,8 +15,8 @@ let nextMessageId = 1;
 
 export default class App extends React.Component {
 
-    #loginLink = process.env.REACT_APP_LOGIN_URI || '/rescue/login';
-    #logoutLink = process.env.REACT_APP_LOGOUT_URI || '/scg-logout?redirect=/rescue';
+    #loginLink = import.meta.env.VITE_LOGIN_URI || '/rescue/login';
+    #logoutLink = import.meta.env.VITE_LOGOUT_URI || '/scg-logout?redirect=/rescue';
 
     constructor(props, context) {
         super(props, context);
@@ -108,8 +108,10 @@ export default class App extends React.Component {
             }
 
             if (!response.ok) {
+                // The chat server explains model failures (context too small, timeout, ...) as {"message": ...}
+                const detail = await response.json().then(body => body && body.message).catch(() => null);
                 this.updateAssistantMessage(assistantId, {
-                    text: 'Sorry, something went wrong. Please try again.',
+                    text: detail || 'Sorry, something went wrong. Please try again.',
                     isStreaming: false,
                 });
                 this.setState({isChatBusy: false});
@@ -119,7 +121,7 @@ export default class App extends React.Component {
             const reader = response.body.getReader();
             const decoder = new TextDecoder();
 
-            while (true) {
+            for (;;) {
                 const {done, value} = await reader.read();
                 if (done) break;
 

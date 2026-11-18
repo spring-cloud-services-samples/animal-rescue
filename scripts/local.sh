@@ -7,8 +7,51 @@ QUIET_MODE="--quiet"
 # Set by "start --gateway": run behind the local Tanzu API Gateway + Local Authorization Server.
 BACKEND_RUN_ARGS=""
 GATEWAY_MODE="false"
+# Set by --mock-llm: replace the AI model with the scripted mock in e2e/mock-llm (fast, deterministic chat tests).
+MOCK_LLM="false"
+MOCK_LLM_PORT=9999
+
+# Prefer the node on the PATH, fall back to the one the Maven build installs
+nodeBin() {
+  command -v node || echo "$ROOT_DIR/frontend/node/node"
+}
+
+# Wait until something answers HTTP on the URL (any status), e.g. waitForHttp http://localhost:8080/actuator/health "backend"
+waitForHttp() {
+  local url=$1 name=$2 seconds=${3:-180}
+  printf "Waiting for %s" "$name"
+  for ((i = 0; i < seconds; i++)); do
+    if curl -s -o /dev/null -m 2 "$url"; then
+      echo " - up"
+      return 0
+    fi
+    printf "."
+    sleep 1
+  done
+  echo " - gave up after ${seconds}s"
+  return 1
+}
+
+stopMockLlm() {
+  if lsof -i:$MOCK_LLM_PORT -t &> /dev/null; then
+    kill $(lsof -i:$MOCK_LLM_PORT -t) || true
+  fi
+}
+
+startMockLlm() {
+  stopMockLlm
+  printf "\n======== Starting mock LLM (%s) ========\n" "$MOCK_LLM_PORT"
+  MOCK_LLM_PORT=$MOCK_LLM_PORT "$(nodeBin)" "$ROOT_DIR/e2e/mock-llm/server.mjs" > "$ROOT_DIR/scripts/out/mock_llm_output.log" 2>&1 &
+  export OPENAI_BASE_URL="http://localhost:$MOCK_LLM_PORT/v1" OPENAI_API_KEY="mock" OPENAI_MODEL="mock-model"
+}
+
+# Regenerate config/application.yaml (local gateway routes) from the api-route-config.json files
+generateGatewayRoutes() {
+  "$(nodeBin)" "$ROOT_DIR/scripts/gen-gateway-routes.mjs"
+}
 
 startPlatformServices() {
+  generateGatewayRoutes
   printf "\n======== Launching local API Gateway (8889) and Local Authorization Server (9000) ========\n"
   for service in local-auth-server api-gateway; do
     ./mvnw -N -q tanzu-spring:launch -Dname=$service
@@ -26,7 +69,8 @@ init() {
 stopFrontend() {
   if lsof -i:3000 -t &> /dev/null; then
     printf "\n======== Stopping frontend ========\n"
-    pkill node || true
+    # only the dev server on :3000 - pkill node would also kill unrelated node processes (e.g. the mock LLM, Cypress)
+    kill $(lsof -i:3000 -t) || true
   fi
 }
 
@@ -37,12 +81,12 @@ startFrontend() {
   printf "\n======== Starting frontend ========\n"
   if [[ $GATEWAY_MODE == "true" ]]; then
     # Browse http://localhost:8889/rescue - everything goes through the gateway
-    unset REACT_APP_CHAT_SERVER_URI
-    export REACT_APP_BACKEND_BASE_URI="/api"
-    export REACT_APP_LOGIN_URI="/rescue/login"
-    export REACT_APP_LOGOUT_URI="/scg-logout?redirect=/rescue"
+    unset VITE_CHAT_SERVER_URI
+    export VITE_BACKEND_BASE_URI="/api"
+    export VITE_LOGIN_URI="/rescue/login"
+    export VITE_LOGOUT_URI="/scg-logout?redirect=/rescue"
   else
-    export REACT_APP_CHAT_SERVER_URI="http://localhost:8081/chat"
+    export VITE_CHAT_SERVER_URI="http://localhost:8081/chat"
   fi
   if [[ $1 == "$QUIET_MODE" ]]; then
     echo "Entering quiet mode, output goes here ./scripts/out/frontend_output.log"
@@ -56,7 +100,8 @@ startFrontend() {
 stopBackend() {
   if lsof -i:8080 -t &> /dev/null; then
     printf "\n======== Stopping backend ========\n"
-    pkill java || true
+    # only the backend on :8080 - pkill java would also kill the gateway and auth server launched just before it
+    kill $(lsof -i:8080 -t) || true
   fi
 }
 
@@ -81,6 +126,11 @@ stopChatServer() {
 
 startChatServer() {
   stopChatServer
+  # The chat-server's MCP client connects to the backend while it starts and aborts startup if it cannot
+  waitForHttp http://localhost:8080/actuator/health "backend (needed by the chat-server's MCP client)" || true
+  if [[ $MOCK_LLM == "true" ]]; then
+    startMockLlm
+  fi
   printf "\n======== Starting chat-server ========\n"
 
   if [[ $1 == "$QUIET_MODE" ]]; then
@@ -104,6 +154,7 @@ start() {
 }
 
 stop() {
+  stopMockLlm
   stopPlatformServices
   stopChatServer
   stopBackend
@@ -117,17 +168,35 @@ testBackend() {
 
 testE2e() {
   cd e2e || exit 1
+  local suffix="" status=0
+  [[ $GATEWAY_MODE == "true" ]] && suffix=":gateway"
+  # keep the exit status: callers may run this in a "|| ..." context where set -e is off
   if [[ $1 == "$QUIET_MODE" ]]; then
-    npm test
+    npm run "test$suffix" || status=$?
   else
-    npm run open
+    npm run "open$suffix" || status=$?
   fi
   cd ..
+  return $status
 }
+
+# Flags that apply to any command: --gateway (local API Gateway + SSO), --mock-llm (scripted AI model)
+positional=()
+for arg in "$@"; do
+  case $arg in
+    --gateway) GATEWAY_MODE="true" ;;
+    --mock-llm) MOCK_LLM="true" ;;
+    *) positional+=("$arg") ;;
+  esac
+done
+set -- ${positional[@]+"${positional[@]}"}
 
 trap stop SIGINT
 
-case $1 in
+case ${1:-} in
+gateway-routes)
+  generateGatewayRoutes
+  ;;
 init)
   init
   ;;
@@ -137,21 +206,18 @@ backend)
 ci)
   testBackend
   start $QUIET_MODE
-  testE2e $QUIET_MODE
-  stop
+  e2e_status=0
+  testE2e $QUIET_MODE || e2e_status=$?
+  stop # always tear the stack down, even when the e2e tests fail
+  exit $e2e_status
   ;;
 e2e)
-  echo 'make sure you have executed the "start" command'
+  echo 'make sure you have executed the "start" command (with the same --gateway / --mock-llm flags)'
   testE2e "${2:-}"
   ;;
 start)
-  mode="${2:-}"
-  if [[ $mode == "--gateway" ]]; then
-    GATEWAY_MODE="true"
-    mode="${3:-}"
-  fi
-  start "$mode"
-  if [[ $mode != "$QUIET_MODE" ]]; then
+  start "${2:-}"
+  if [[ ${2:-} != "$QUIET_MODE" ]]; then
     wait
   fi
   ;;
@@ -159,6 +225,6 @@ stop)
   stop
   ;;
 *)
-  echo 'Unknown command. Please specify "init", "backend", "ci", "e2e", "start( --gateway)( --quiet)", or "stop"'
+  echo 'Unknown command. Please specify "init", "gateway-routes", "backend", "ci", "e2e( --quiet)", "start( --quiet)", or "stop"; add --gateway and/or --mock-llm to start, e2e and ci'
   ;;
 esac

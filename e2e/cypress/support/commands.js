@@ -1,32 +1,49 @@
-// ***********************************************
-// This example commands.js shows you how to
-// create various custom commands and overwrite
-// existing commands.
-//
-// For more comprehensive examples of custom
-// commands please read more here:
-// https://on.cypress.io/custom-commands
-// ***********************************************
-//
-//
-// -- This is a parent command --
-// Cypress.Commands.add("login", (email, password) => { ... })
-//
-//
-// -- This is a child command --
-// Cypress.Commands.add("drag", { prevSubject: 'element'}, (subject, options) => { ... })
-//
-//
-// -- This is a dual command --
-// Cypress.Commands.add("dismiss", { prevSubject: 'optional'}, (subject, options) => { ... })
-//
-//
-// -- This will overwrite an existing command --
-// Cypress.Commands.overwrite("visit", (originalFn, url, options) => { ... })
-
-Cypress.Commands.add('login', (username, password) => {
+// Signs in through whichever login the stack provides, without driving the UI across origins:
+//  - gateway mode: SSO against the Local Authorization Server (follow the redirect chain to the login form, post the
+//    credentials, follow back through the gateway; the gateway's session cookie ends up in the browser's cookie jar)
+//  - default mode: the backend's form login. Also done with cy.request: the login page is on another origin (the backend,
+//    :8080) than the app (:3000) and Cypress 15 does not drive that cross-origin navigation reliably.
+Cypress.Commands.add('login', (username = Cypress.env('username'), password = Cypress.env('password')) => {
+    if (Cypress.env('gateway')) {
+        const html = {Accept: 'text/html,application/xhtml+xml'};
+        cy.request({url: '/rescue/login', headers: html}).then(loginPage => {
+            const csrf = /name="_csrf" value="([^"]+)"/.exec(loginPage.body)[1];
+            cy.request({
+                method: 'POST',
+                url: `${Cypress.env('authServer')}/login`,
+                headers: html,
+                form: true,
+                body: {_csrf: csrf, username, password},
+            });
+        });
+    } else {
+        cy.request({method: 'POST', url: `${Cypress.env('backendUrl')}/login`, form: true, body: {username, password}});
+    }
     cy.visit('/');
-    cy.contains('Sign in to adopt').click({force: true});
-    cy.get('input[name=username]').type(username);
-    cy.get('input[name=password]').type(`${password}{enter}`); // {enter} causes the form to submit
+});
+
+// The animals endpoint is paginated (3 per page): keep pressing "Load More" until every animal is shown
+Cypress.Commands.add('loadAllAnimals', () => {
+    cy.get('.ui.card').should('have.length.greaterThan', 0);
+    cy.get('.ui.card').its('length').then(before => {
+        cy.get('body').then($body => {
+            if ($body.find('button:contains("Load More")').length) {
+                if (Cypress.env('gateway')) {
+                    // GET /api/animals is rate limited by the gateway (RateLimit=2,10s): stay under it
+                    cy.wait(5500); // eslint-disable-line cypress/no-unnecessary-waiting
+                }
+                cy.contains('button', 'Load More').click();
+                cy.get('.ui.card').should('have.length.greaterThan', before);
+                cy.loadAllAnimals();
+            }
+        });
+    });
+});
+
+// Adopt/edit/delete each refetch the animal list, and the gateway rate limits GET /api/animals (RateLimit=2,10s):
+// let the limit window pass first when running through the gateway
+Cypress.Commands.add('pace', () => {
+    if (Cypress.env('gateway')) {
+        cy.wait(10500); // eslint-disable-line cypress/no-unnecessary-waiting
+    }
 });

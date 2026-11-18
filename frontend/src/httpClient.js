@@ -1,7 +1,7 @@
 import axios from 'axios';
 
-const backendBaseUrl = process.env.REACT_APP_BACKEND_BASE_URI || '';
-const chatServerUrl = process.env.REACT_APP_CHAT_SERVER_URI || '/chat';
+const backendBaseUrl = import.meta.env.VITE_BACKEND_BASE_URI || '';
+const chatServerUrl = import.meta.env.VITE_CHAT_SERVER_URI || '/chat';
 
 export async function getAnimals(page = 0, size = 3) {
     return axios
