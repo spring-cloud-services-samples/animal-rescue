@@ -42,8 +42,8 @@ The application consists of three services:
 
 ## Tech Stack
 
-- **Spring Boot 3.5.10** with Java 17
-- **Spring AI 1.1.2** (OpenAI starter, MCP client & server)
+- **Spring Boot 4.1.2** with Java 25
+- **Spring AI 2.0.2** (OpenAI starter, MCP client & server)
 - **Spring WebFlux** (reactive backend and chat server)
 - **Spring Security** (form login locally, OAuth2/JWT on Cloud Foundry)
 - **H2** (embedded database via R2DBC)
@@ -61,17 +61,35 @@ The application consists of three services:
 
 ### Prerequisites
 
-- Java 17+
-- Node.js (for the frontend)
+- Java 25 (Maven is provided by `./mvnw`)
+- Node.js is installed by the build for the frontend
+- Access to the Spring Enterprise repository (for the Tanzu Spring Maven plugin and platform service JARs)
 - An OpenAI-compatible API endpoint (set via environment variables)
 
 ### Run locally
 
 ```bash
 ./scripts/local.sh start         # start backend, chat-server, and frontend
+./scripts/local.sh start --gateway # same, behind a local Tanzu API Gateway + SSO (see below)
 ./scripts/local.sh start --quiet # start everything without opening browser; output goes to ./scripts/out/
 ./scripts/local.sh stop          # stop all services
 ```
+
+### Local platform services (Tanzu Spring Maven plugin)
+
+The build uses `tanzu-spring-maven-plugin` to launch platform services locally. `start --gateway` launches the
+Local Authorization Server (:9000) and the Tanzu API Gateway (:8889) and runs the backend with the `local-gateway`
+profile, so local testing exercises the same flow as Tanzu Platform: SSO login, `ClaimHeader`, `RateLimit` and header predicates.
+
+```bash
+./scripts/local.sh start --gateway   # then browse http://localhost:8889/rescue and sign in as user / password
+./mvnw -N tanzu-spring:launch -Dname=api-gateway   # or launch a single service by hand
+./mvnw -N tanzu-spring:launch-stop                  # stop all launched services
+```
+
+Gateway routes live in [config/application.yaml](config/application.yaml) (read from `./config` by the plugin). They are
+the standalone-gateway YAML translation of the `api-route-config.json` files; keep them in sync when routes change.
+The `config-server` and `service-registry` components are not used by this sample (and `config-server` needs its own configuration to start).
 
 ### Local security configuration
 

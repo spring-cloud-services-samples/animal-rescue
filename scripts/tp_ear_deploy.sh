@@ -9,11 +9,11 @@ BACKEND_APP_NAME=animal-rescue-backend
 CHAT_SERVER_APP_NAME=animal-rescue-chat-server
 
 init() {
-  ./gradlew :frontend:npm_ci
+  ./mvnw -pl frontend frontend:install-node-and-npm frontend:npm@npm-ci
 }
 
 build() {
-  ./gradlew assemble
+  ./mvnw package -DskipTests
 }
 
 gatewayDetailContains() {

@@ -8,6 +8,7 @@ import org.springframework.context.annotation.Condition;
 import org.springframework.context.annotation.ConditionContext;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Profiles;
 import org.springframework.core.type.AnnotatedTypeMetadata;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.reactive.CorsWebFilter;
@@ -34,6 +35,11 @@ public class ChatServerSecurityConfig {
 
 		@Override
 		public boolean matches(ConditionContext context, AnnotatedTypeMetadata metadata) {
+			// Behind the API Gateway (Tanzu Platform, or locally with the local-gateway profile) the browser is
+			// same-origin, so the gateway owns CORS and this service must not reject the forwarded Origin header.
+			if (context.getEnvironment().acceptsProfiles(Profiles.of("local-gateway"))) {
+				return false;
+			}
 			var cloudPlatform = CloudPlatform.getActive(context.getEnvironment());
 			return cloudPlatform == null || cloudPlatform == CloudPlatform.NONE;
 		}

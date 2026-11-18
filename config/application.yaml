@@ -1,0 +1,82 @@
+# Shared by every service started with `mvn tanzu-spring:launch` (read from ./config at the project root).
+# Local equivalent of gateway/api-gateway-config.json + the api-route-config.json files.
+spring:
+  profiles:
+    active: sso
+  cloud:
+    gateway:
+      routes:
+        - id: frontend-login
+          uri: http://localhost:3000
+          order: 0
+          predicates:
+            - Path=/rescue/login
+            - Method=GET
+          filters:
+            - SsoLogin
+            - RedirectTo=302, /rescue
+        - id: frontend-home
+          uri: http://localhost:3000
+          predicates:
+            - Path=/
+            - Method=GET
+          filters:
+            - RedirectTo=302, /rescue
+        - id: frontend
+          uri: http://localhost:3000
+          order: 1000
+          predicates:
+            - Path=/rescue/**
+            - Method=GET
+        - id: whoami
+          uri: http://localhost:8080
+          predicates:
+            - Path=/api/whoami
+            - Method=GET
+          filters:
+            - SsoLogin
+            - StripPrefix=1
+            - ClaimHeader=sub,X-User-Name
+        - id: animals-v2
+          uri: http://localhost:8080
+          order: 0
+          predicates:
+            - Path=/api/animals
+            - Method=GET
+            - Header=API-Version,2.0
+          filters:
+            - StripPrefix=1
+            - RateLimit=2,10s
+        - id: animals
+          uri: http://localhost:8080
+          order: 10
+          predicates:
+            - Path=/api/animals
+            - Method=GET
+          filters:
+            - StripPrefix=1
+            - RateLimit=2,10s
+        - id: adoption-requests
+          uri: http://localhost:8080
+          predicates:
+            - Path=/api/animals/*/adoption-requests,/api/animals/*/adoption-requests/*
+            - Method=POST,PUT,DELETE
+          filters:
+            - SsoLogin
+            - StripPrefix=1
+            - ClaimHeader=sub,X-User-Name
+        - id: chat
+          uri: http://localhost:8081
+          predicates:
+            - Path=/chat
+            - Method=POST
+          filters:
+            - StripPrefix=0
+            - RateLimit=2,60s
+            - ClaimHeader=sub,X-User-Name
+
+sso:
+  issuer-uri: http://localhost:9000
+  client-id: default-client-id
+  client-secret: default-client-secret
+  scope: openid,profile,email

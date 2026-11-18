@@ -17,3 +17,9 @@ scripts/out/
 .project
 .settings
 
+
+# Tanzu Spring build plugin local config
+!config/*.yaml
+target/
+frontend/node/
+e2e/node/

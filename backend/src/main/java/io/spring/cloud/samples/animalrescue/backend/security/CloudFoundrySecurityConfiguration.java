@@ -6,10 +6,14 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import reactor.core.publisher.Mono;
 
-import org.springframework.boot.autoconfigure.condition.ConditionalOnCloudPlatform;
 import org.springframework.boot.cloud.CloudPlatform;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Condition;
+import org.springframework.context.annotation.ConditionContext;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Profiles;
+import org.springframework.core.type.AnnotatedTypeMetadata;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.config.web.server.SecurityWebFiltersOrder;
 import org.springframework.security.config.web.server.ServerHttpSecurity;
@@ -25,10 +29,13 @@ import org.springframework.web.server.WebFilter;
  * This replaces the previous TokenRelay + JWT resource server approach.
  */
 @Configuration
-@ConditionalOnCloudPlatform(CloudPlatform.CLOUD_FOUNDRY)
+@Conditional(CloudFoundrySecurityConfiguration.GatewayHeaderCondition.class)
 public class CloudFoundrySecurityConfiguration {
 
 	private static final Logger LOG = LoggerFactory.getLogger(CloudFoundrySecurityConfiguration.class);
+
+	/** Profile for running locally behind the Tanzu API Gateway started by tanzu-spring:launch. */
+	static final String LOCAL_GATEWAY_PROFILE = "local-gateway";
 
 	static final String USER_NAME_HEADER = "X-User-Name";
 	static final String USER_SUB_HEADER = "X-User-Sub";
@@ -71,5 +78,15 @@ public class CloudFoundrySecurityConfiguration {
 			}
 			return chain.filter(exchange);
 		};
+	}
+
+	/** Active on Cloud Foundry, or locally when the {@value #LOCAL_GATEWAY_PROFILE} profile is set. */
+	static class GatewayHeaderCondition implements Condition {
+
+		@Override
+		public boolean matches(ConditionContext context, AnnotatedTypeMetadata metadata) {
+			return CloudPlatform.getActive(context.getEnvironment()) == CloudPlatform.CLOUD_FOUNDRY
+				|| context.getEnvironment().acceptsProfiles(Profiles.of(LOCAL_GATEWAY_PROFILE));
+		}
 	}
 }

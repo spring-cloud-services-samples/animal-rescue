@@ -17,7 +17,7 @@ jobs:
       - name: Setup Java JDK
         uses: actions/setup-java@v4
         with:
-          java-version: 17
+          java-version: 25
           distribution: temurin
 
       - name: Run tests
@@ -35,7 +35,7 @@ jobs:
       - name: Setup Java JDK
         uses: actions/setup-java@v4
         with:
-          java-version: 17
+          java-version: 25
           distribution: temurin
 
       - name: Install dependencies
@@ -66,7 +66,7 @@ jobs:
       - name: Setup Java JDK
         uses: actions/setup-java@v4
         with:
-          java-version: 17
+          java-version: 25
           distribution: temurin
 
       - name: Install dependencies
@@ -101,7 +101,7 @@ jobs:
       - name: Setup Java JDK
         uses: actions/setup-java@v4
         with:
-          java-version: 17
+          java-version: 25
           distribution: temurin
 
       - name: Login to DockerHub
@@ -112,13 +112,13 @@ jobs:
 
       - name: Build frontend image
         run: |
-          ./gradlew :frontend:assemble
+          ./mvnw -pl frontend package
           docker build frontend -t springcloudservices/animal-rescue-frontend:latest
       - name: Push frontend image
         run: docker push springcloudservices/animal-rescue-frontend:latest
 
       - name: Build backend image
         run: |
-          ./gradlew :backend:bootBuildImage --imageName springcloudservices/animal-rescue-backend:latest
+          ./mvnw -pl backend spring-boot:build-image -Dspring-boot.build-image.imageName=springcloudservices/animal-rescue-backend:latest
       - name: Push backend image
         run: docker push springcloudservices/animal-rescue-backend:latest

@@ -14,8 +14,8 @@ import org.slf4j.LoggerFactory;
 
 import io.spring.cloud.samples.animalrescue.backend.domain.AdoptionRequest;
 
-import org.springaicommunity.mcp.annotation.McpTool;
-import org.springaicommunity.mcp.annotation.McpToolParam;
+import org.springframework.ai.mcp.annotation.McpTool;
+import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.stereotype.Component;
 
 @Component

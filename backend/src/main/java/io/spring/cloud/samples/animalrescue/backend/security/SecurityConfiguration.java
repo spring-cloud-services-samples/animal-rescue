@@ -87,7 +87,9 @@ public class SecurityConfiguration {
 		@Override
 		public boolean matches(ConditionContext context, AnnotatedTypeMetadata metadata) {
 			var cloudPlatform = CloudPlatform.getActive(context.getEnvironment());
-			return cloudPlatform == null || cloudPlatform == CloudPlatform.NONE;
+			boolean onCloud = cloudPlatform != null && cloudPlatform != CloudPlatform.NONE;
+			return !onCloud && !context.getEnvironment().acceptsProfiles(
+				org.springframework.core.env.Profiles.of(CloudFoundrySecurityConfiguration.LOCAL_GATEWAY_PROFILE));
 		}
 	}
 
