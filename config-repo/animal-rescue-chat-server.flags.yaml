@@ -1,0 +1,9 @@
+# Feature flags for the chat server.
+flags:
+  # When off the assistant can still browse animals, but cannot submit adoption requests or list pending adopters
+  adoption-tools-enabled:
+    state: ENABLED
+    variants:
+      "on": true
+      "off": false
+    defaultVariant: "on"

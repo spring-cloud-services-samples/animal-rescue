@@ -23,6 +23,8 @@
     <node.version>v20.10.0</node.version>
     <frontend-maven-plugin.version>1.15.1</frontend-maven-plugin.version>
     <tanzu-spring.version>1.0.1</tanzu-spring.version>
+    <!-- version of the Tanzu Config Server started by tanzu-spring:launch (2.0.0 adds feature flag support) -->
+    <configServerVersion>2.0.0</configServerVersion>
   </properties>
 
   <build>

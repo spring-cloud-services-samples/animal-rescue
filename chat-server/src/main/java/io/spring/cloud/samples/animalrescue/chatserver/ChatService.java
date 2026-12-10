@@ -3,6 +3,7 @@ package io.spring.cloud.samples.animalrescue.chatserver;
 import java.util.ArrayList;
 import java.util.List;
 
+import dev.openfeature.sdk.Client;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import reactor.core.publisher.Flux;
@@ -13,6 +14,7 @@ import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.UserMessage;
+import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.ToolCallbackProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -76,17 +78,53 @@ public class ChatService {
 			  about finding the right match between adopters and animals.
 			""";
 
+	/** Feature flag (Application Configuration) that lets the assistant submit adoption requests. */
+	static final String ADOPTION_TOOLS_FLAG = "adoption-tools-enabled";
+
+	private static final String ADOPTION_DISABLED_NOTE = """
+
+			ADOPTION VIA CHAT IS CURRENTLY DISABLED:
+			- You cannot submit adoption requests or list pending adopters from this chat.
+			- If a user wants to adopt, tell them to use the Adopt button on the animal's card on the page.
+			""";
+
 	private final ChatClient chatClient;
 	private final WebClient backendClient;
+	private final ToolCallbackProvider[] toolCallbackProviders;
+	private final Client flags;
 
 	public ChatService(ChatClient.Builder chatClientBuilder,
 			ToolCallbackProvider[] toolCallbackProviders,
+			Client flags,
 			@Value("${animal-rescue.backend-url:http://localhost:8080}") String backendUrl) {
 		this.backendClient = WebClient.create(backendUrl);
-		this.chatClient = chatClientBuilder
-				.defaultSystem(SYSTEM_PROMPT)
-				.defaultToolCallbacks(toolCallbackProviders)
-				.build();
+		this.toolCallbackProviders = toolCallbackProviders;
+		this.flags = flags;
+		this.chatClient = chatClientBuilder.build();
+	}
+
+	/**
+	 * The tools the model may use for this request. Evaluated per request so a flag change takes effect without a restart.
+	 */
+	private List<ToolCallback> toolsForRequest(boolean adoptionEnabled) {
+		List<ToolCallback> all = new ArrayList<>();
+		for (ToolCallbackProvider provider : toolCallbackProviders) {
+			all.addAll(List.of(provider.getToolCallbacks()));
+		}
+		return filterTools(all, adoptionEnabled);
+	}
+
+	/** Drops the tools that change data or expose adopter details unless adoption via chat is enabled. */
+	static List<ToolCallback> filterTools(List<ToolCallback> tools, boolean adoptionEnabled) {
+		if (adoptionEnabled) {
+			return tools;
+		}
+		return tools.stream()
+				.filter(tool -> {
+					String name = tool.getToolDefinition().name();
+					return !name.endsWith("adoptAnimal") && !name.endsWith("getPendingAdopters");
+				})
+				.toList();
 	}
 
 	/**
@@ -103,11 +141,16 @@ public class ChatService {
 				.flatMapMany(username -> {
 					List<Message> messages = buildMessages(history);
 					String enrichedMessage = buildEnrichedMessage(userMessage, username);
-					return Mono.fromCallable(() -> chatClient.prompt()
-							.messages(messages)
-							.user(enrichedMessage)
-							.call()
-							.content())
+					return Mono.fromCallable(() -> {
+								boolean adoptionEnabled = flags.getBooleanValue(ADOPTION_TOOLS_FLAG, true);
+								return chatClient.prompt()
+										.system(adoptionEnabled ? SYSTEM_PROMPT : SYSTEM_PROMPT + ADOPTION_DISABLED_NOTE)
+										.toolCallbacks(toolsForRequest(adoptionEnabled))
+										.messages(messages)
+										.user(enrichedMessage)
+										.call()
+										.content();
+							})
 							.subscribeOn(Schedulers.boundedElastic())
 							.flux();
 				});

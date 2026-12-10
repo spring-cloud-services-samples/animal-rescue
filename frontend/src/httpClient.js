@@ -3,10 +3,11 @@ import axios from 'axios';
 const backendBaseUrl = import.meta.env.VITE_BACKEND_BASE_URI || '';
 const chatServerUrl = import.meta.env.VITE_CHAT_SERVER_URI || '/chat';
 
-export async function getAnimals(page = 0, size = 3) {
+// size is optional: without it the backend uses its configured page size (animals.page-size)
+export async function getAnimals(page = 0, size) {
     return axios
         .get(`${backendBaseUrl}/animals`, {
-            params: { page, size },
+            params: { page, ...(size !== undefined && { size }) },
             headers: { 'API-Version': '2.0' },
         })
         .then(res => res.data);
@@ -51,4 +52,12 @@ export async function getUsername() {
             console.error('Failed to fetched username', err);
             return '';
         });
+}
+
+// Feature flags (Application Configuration). If they cannot be fetched, everything stays enabled.
+export async function getFeatures() {
+    return axios
+        .get(`${backendBaseUrl}/features`)
+        .then(res => res.data)
+        .catch(() => ({chatEnabled: true}));
 }

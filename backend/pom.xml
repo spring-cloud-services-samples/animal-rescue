@@ -18,10 +18,26 @@
   <properties>
     <java.version>25</java.version>
     <spring-ai.version>2.0.2</spring-ai.version>
+    <tanzu-spring-sdk.version>1.2.0</tanzu-spring-sdk.version>
   </properties>
 
   <dependencyManagement>
     <dependencies>
+      <!-- Tanzu Spring SDK: versions of the Application Services starters (config client, feature flags) -->
+      <dependency>
+        <groupId>com.vmware.tanzu.spring</groupId>
+        <artifactId>tanzu-spring-sdk-dependencies</artifactId>
+        <version>${tanzu-spring-sdk.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+      <!-- The feature flag starter (flagd) pulls json-schema-validator 1.5.x, which breaks the MCP server
+           (NoClassDefFoundError: com.networknt.schema.dialect.Dialects). flagd then only skips its own schema validation. -->
+      <dependency>
+        <groupId>com.networknt</groupId>
+        <artifactId>json-schema-validator</artifactId>
+        <version>3.0.6</version>
+      </dependency>
       <dependency>
         <groupId>org.springframework.ai</groupId>
         <artifactId>spring-ai-bom</artifactId>
@@ -33,6 +49,14 @@
   </dependencyManagement>
 
   <dependencies>
+    <dependency>
+      <groupId>com.vmware.tanzu.spring.applicationservices</groupId>
+      <artifactId>application-services-starter-config-client</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.vmware.tanzu.spring.applicationservices</groupId>
+      <artifactId>application-services-starter-feature-flag</artifactId>
+    </dependency>
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-devtools</artifactId>

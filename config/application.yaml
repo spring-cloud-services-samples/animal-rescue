@@ -63,7 +63,14 @@ spring:
             - "StripPrefix=1"
             - "ClaimHeader=user_name,X-User-Name"
             - "ClaimHeader=sub,X-User-Sub"
-        - id: "backend-4-pet-adoption-api"
+        - id: "backend-4-retrieve-feature-flags"
+          uri: "http://localhost:8080"
+          predicates:
+            - "Path=/api/features"
+            - "Method=GET"
+          filters:
+            - "StripPrefix=1"
+        - id: "backend-5-pet-adoption-api"
           uri: "http://localhost:8080"
           predicates:
             - "Path=/api/animals/{animalId}/adoption-requests"
@@ -73,7 +80,7 @@ spring:
             - "StripPrefix=1"
             - "ClaimHeader=user_name,X-User-Name"
             - "ClaimHeader=sub,X-User-Sub"
-        - id: "backend-5-pet-adoption-api"
+        - id: "backend-6-pet-adoption-api"
           uri: "http://localhost:8080"
           predicates:
             - "Path=/api/animals/{animalId}/adoption-requests/{adoptionId}"

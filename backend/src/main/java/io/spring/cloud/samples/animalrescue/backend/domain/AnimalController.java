@@ -25,10 +25,13 @@ public class AnimalController {
 
 	private final AnimalRepository animalRepository;
 	private final AdoptionRequestRepository adoptionRequestRepository;
+	private final AnimalsSettings animalsSettings;
 
-	public AnimalController(AnimalRepository animalRepository, AdoptionRequestRepository adoptionRequestRepository) {
+	public AnimalController(AnimalRepository animalRepository, AdoptionRequestRepository adoptionRequestRepository,
+			AnimalsSettings animalsSettings) {
 		this.animalRepository = animalRepository;
 		this.adoptionRequestRepository = adoptionRequestRepository;
+		this.animalsSettings = animalsSettings;
 	}
 
 	@GetMapping(value = "/animals", version = "1.0+")
@@ -55,8 +58,9 @@ public class AnimalController {
 	)
 	public Mono<AnimalPage> getAnimalsPaginated(
 		@RequestParam(defaultValue = "0") int page,
-		@RequestParam(defaultValue = "3") int size
+		@RequestParam(name = "size", required = false) Integer requestedSize
 	) {
+		int size = animalsSettings.pageSize(requestedSize);
 		LOGGER.info("Received paginated get animals request (page={}, size={})", page, size);
 		Mono<Long> countMono = animalRepository.count();
 		Mono<List<Animal>> animalsMono = animalRepository.findAll()

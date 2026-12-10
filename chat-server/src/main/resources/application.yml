@@ -14,6 +14,15 @@ management:
       mode: full
 
 spring:
+  application:
+    name: animal-rescue-chat-server
+  config:
+    # Tanzu Application Configuration / Config Server. Optional: without one the defaults apply.
+    import: "optional:configserver:"
+  cloud:
+    config:
+      feature-flag:
+        poll-interval: 10s
   ai:
     openai:
       base-url: ${OPENAI_BASE_URL:}

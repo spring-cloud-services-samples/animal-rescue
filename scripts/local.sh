@@ -7,6 +7,10 @@ QUIET_MODE="--quiet"
 # Set by "start --gateway": run behind the local Tanzu API Gateway + Local Authorization Server.
 BACKEND_RUN_ARGS=""
 GATEWAY_MODE="false"
+# Set by --config-server: also run the Tanzu Config Server (2.0.0, serves config and feature flags from config-repo/).
+CONFIG_SERVER="false"
+CONFIG_REPO_DIR="$ROOT_DIR/config-repo"
+CONFIG_REPO_GIT="$ROOT_DIR/scripts/out/config-repo-git"
 # Set by --mock-llm: replace the AI model with the scripted mock in e2e/mock-llm (fast, deterministic chat tests).
 MOCK_LLM="false"
 MOCK_LLM_PORT=9999
@@ -43,6 +47,29 @@ startMockLlm() {
   printf "\n======== Starting mock LLM (%s) ========\n" "$MOCK_LLM_PORT"
   MOCK_LLM_PORT=$MOCK_LLM_PORT "$(nodeBin)" "$ROOT_DIR/e2e/mock-llm/server.mjs" > "$ROOT_DIR/scripts/out/mock_llm_output.log" 2>&1 &
   export OPENAI_BASE_URL="http://localhost:$MOCK_LLM_PORT/v1" OPENAI_API_KEY="mock" OPENAI_MODEL="mock-model"
+}
+
+# The Config Server serves feature flags only from Git repositories, so keep a throwaway Git repo in sync with config-repo/
+syncConfigRepo() {
+  mkdir -p "$CONFIG_REPO_GIT"
+  rsync -a --delete --exclude .git "$CONFIG_REPO_DIR/" "$CONFIG_REPO_GIT/"
+  (
+    cd "$CONFIG_REPO_GIT"
+    [[ -d .git ]] || git init -q -b main
+    git add -A
+    if ! git diff --cached --quiet; then
+      git -c user.name="local-config" -c user.email="local-config@localhost" commit -q -m "Sync from config-repo/"
+      echo "config-repo synced to $CONFIG_REPO_GIT"
+    fi
+  )
+}
+
+startConfigServer() {
+  syncConfigRepo
+  printf "\n======== Launching Config Server 2.0.0 (8888) ========\n"
+  # Scoped to this one launch: the Git backend, and a management port that does not collide with the API Gateway (8889)
+  SPRING_CLOUD_CONFIG_SERVER_GIT_URI="file://$CONFIG_REPO_GIT" MANAGEMENT_SERVER_PORT=8890 \
+    ./mvnw -N -q tanzu-spring:launch -Dname=config-server
 }
 
 # Regenerate config/application.yaml (local gateway routes) from the api-route-config.json files
@@ -144,6 +171,9 @@ startChatServer() {
 start() {
   mkdir -p "$ROOT_DIR/scripts/out"
 
+  if [[ $CONFIG_SERVER == "true" ]]; then
+    startConfigServer # before the apps: they read their configuration while starting
+  fi
   if [[ $GATEWAY_MODE == "true" ]]; then
     BACKEND_RUN_ARGS="-Dspring-boot.run.profiles=local-gateway"
     startPlatformServices
@@ -168,6 +198,9 @@ testBackend() {
 
 testE2e() {
   cd e2e || exit 1
+  if [[ $CONFIG_SERVER == "true" ]]; then
+    export CYPRESS_configServer=true CYPRESS_configRepo="$CONFIG_REPO_GIT"
+  fi
   local suffix="" status=0
   [[ $GATEWAY_MODE == "true" ]] && suffix=":gateway"
   # keep the exit status: callers may run this in a "|| ..." context where set -e is off
@@ -186,6 +219,7 @@ for arg in "$@"; do
   case $arg in
     --gateway) GATEWAY_MODE="true" ;;
     --mock-llm) MOCK_LLM="true" ;;
+    --config-server) CONFIG_SERVER="true" ;;
     *) positional+=("$arg") ;;
   esac
 done
@@ -194,6 +228,9 @@ set -- ${positional[@]+"${positional[@]}"}
 trap stop SIGINT
 
 case ${1:-} in
+config-sync)
+  syncConfigRepo
+  ;;
 gateway-routes)
   generateGatewayRoutes
   ;;
@@ -225,6 +262,6 @@ stop)
   stop
   ;;
 *)
-  echo 'Unknown command. Please specify "init", "gateway-routes", "backend", "ci", "e2e( --quiet)", "start( --quiet)", or "stop"; add --gateway and/or --mock-llm to start, e2e and ci'
+  echo 'Unknown command. Please specify "init", "gateway-routes", "config-sync", "backend", "ci", "e2e( --quiet)", "start( --quiet)", or "stop"; add --gateway, --mock-llm and/or --config-server to start, e2e and ci'
   ;;
 esac

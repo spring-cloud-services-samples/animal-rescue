@@ -23,3 +23,4 @@ scripts/out/
 target/
 frontend/node/
 e2e/node/
+!config-repo/*.yaml

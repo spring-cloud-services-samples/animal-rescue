@@ -29,6 +29,13 @@
       "tags": ["sso"]
     },
     {
+      "title": "Retrieve feature flags",
+      "description": "Retrieve the feature flags that control what the UI shows (from Application Configuration).",
+      "path": "/api/features",
+      "method": "GET",
+      "tags": ["features"]
+    },
+    {
       "title": "Pet adoption API",
       "description": "Create pet adoption requests.",
       "path": "/api/animals/{animalId}/adoption-requests",

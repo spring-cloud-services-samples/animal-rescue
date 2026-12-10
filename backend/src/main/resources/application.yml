@@ -12,6 +12,15 @@ management:
       mode: full
 
 spring:
+  application:
+    name: animal-rescue-backend
+  config:
+    # Tanzu Application Configuration / Config Server. Optional: without one the defaults below apply.
+    import: "optional:configserver:"
+  cloud:
+    config:
+      feature-flag:
+        poll-interval: 10s
   main:
     web-application-type: reactive
   ai:
@@ -29,3 +38,7 @@ springdoc:
     enabled: true
     path: /api-docs
   show-actuator: true
+
+# Overridable from the config server (config-repo/animal-rescue-backend.yml); POST /actuator/refresh to apply
+animals:
+  page-size: 3

@@ -6,7 +6,7 @@ import logo from './logo.svg';
 import AnimalCards from "./components/animal-cards";
 import Carousel from "./components/carousel";
 import ChatSidebar from "./components/chat-sidebar";
-import {getAnimals, getUsername, sendChatMessage} from "./httpClient";
+import {getAnimals, getFeatures, getUsername, sendChatMessage} from "./httpClient";
 import {AppContext} from "./AppContext";
 
 const PENDING = 'pending', AUTHENTICATED = 'authenticated', ANONYMOUS = 'anonymous';
@@ -29,6 +29,7 @@ export default class App extends React.Component {
             chatMessages: [],
             isSidebarOpen: false,
             isChatBusy: false,
+            features: {chatEnabled: true},
         };
     }
 
@@ -46,6 +47,14 @@ export default class App extends React.Component {
             animals: [...prev.animals, ...data.animals],
             page: nextPage,
             hasMore: data.hasMore,
+        })));
+    };
+
+    fetchFeatures = () => {
+        getFeatures().then(features => this.setState(prev => ({
+            features,
+            // a chat that was just switched off must not stay open
+            isSidebarOpen: features.chatEnabled && prev.isSidebarOpen,
         })));
     };
 
@@ -172,6 +181,13 @@ export default class App extends React.Component {
     componentDidMount() {
         this.fetchAnimals();
         this.getUsername();
+        this.fetchFeatures();
+        // feature flags can change while the page is open
+        this.featuresTimer = setInterval(this.fetchFeatures, 15000);
+    }
+
+    componentWillUnmount() {
+        clearInterval(this.featuresTimer);
     }
 
     render() {
@@ -193,15 +209,17 @@ export default class App extends React.Component {
                                      onLoadMore={this.loadMore}/>
                     </AppContext.Provider>
                 </div>
-                <ChatSidebar
-                    isOpen={this.state.isSidebarOpen}
-                    messages={this.state.chatMessages}
-                    onSendMessage={this.addChatMessage}
-                    onClose={this.toggleSidebar}
-                    onOpen={this.toggleSidebar}
-                    username={this.state.username}
-                    isBusy={this.state.isChatBusy}
-                />
+                {this.state.features.chatEnabled && (
+                    <ChatSidebar
+                        isOpen={this.state.isSidebarOpen}
+                        messages={this.state.chatMessages}
+                        onSendMessage={this.addChatMessage}
+                        onClose={this.toggleSidebar}
+                        onOpen={this.toggleSidebar}
+                        username={this.state.username}
+                        isBusy={this.state.isChatBusy}
+                    />
+                )}
             </div>
         );
     }

@@ -1,0 +1,9 @@
+# Feature flags for the backend (OpenFeature / flagd format, served by Application Configuration).
+flags:
+  # Shows the chat button and sidebar in the UI (the UI checks every 15 seconds)
+  chat-enabled:
+    state: ENABLED
+    variants:
+      "on": true
+      "off": false
+    defaultVariant: "on"

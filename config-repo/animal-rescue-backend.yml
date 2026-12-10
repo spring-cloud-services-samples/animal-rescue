@@ -1,0 +1,5 @@
+# Properties for the backend (spring.application.name = animal-rescue-backend).
+# Change a value, then `./scripts/local.sh config-sync` and `POST /actuator/refresh` on the backend.
+animals:
+  # animals per page when the request does not ask for a size
+  page-size: 3
