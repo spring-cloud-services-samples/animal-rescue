@@ -17,3 +17,11 @@ Note: `install.sh` was reconstructed from the manual steps and has not been re-r
 Port 5672 on the laptop may already be taken by a local RabbitMQ, so forward the TDF broker to **5673**:
 `kubectl -n dataflow port-forward svc/dataflow-mq 5673:5672 15673:15672` (AMQP / management). Credentials are in secret `dataflow-mq-default-user`.
 Pods reach LM Studio on the laptop at `http://host.containers.internal:1234/v1`.
+
+## The adoption assessment pipeline
+`./tdf/deploy-pipeline.sh` builds `adoption-assessor` (arm64 image from `adoption-assessor/Dockerfile`), loads it into kind and deploys two streams:
+
+- `assess` = `:adoption-requests > adoption-assessor > :adoption-assessments` (the backend publishes the first destination and consumes the second)
+- `audit` = `:adoption-assessments > filter --expression=#jsonPath(payload,'$.concern')=='HIGH' | log`
+
+Facts verified on the cluster: TDF names the consumer group after the stream (queue `adoption-requests.assess`), binds a processor's channels as `input`/`output` (hence `spring.cloud.stream.function.bindings` in the assessor), injects the broker as `SPRING_RABBITMQ_*` env vars, and accepts a custom Docker app registered with no metadata URI. Rebuilds need a new image tag because the pull policy is `IfNotPresent`.

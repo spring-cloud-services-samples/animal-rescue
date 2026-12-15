@@ -5,10 +5,15 @@ spring:
     function:
       definition: assess
     stream:
+      function:
+        bindings:
+          # Tanzu Data Flow binds a processor's channels as "input" and "output"
+          assess-in-0: input
+          assess-out-0: output
       bindings:
-        assess-in-0:
+        input:
           content-type: application/json
-        assess-out-0:
+        output:
           content-type: application/json
   ai:
     openai:
