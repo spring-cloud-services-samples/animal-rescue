@@ -64,7 +64,7 @@ public class AnimalRescueMcpTools {
 			@McpToolParam(description = "The adopter's contact email address") String email,
 			@McpToolParam(description = "Optional notes about why the user wants to adopt") String notes
 	) {
-		LOGGER.info("MCP tool invoked: adoptAnimal(animalId={}, adopterName={}, email={})", animalId, adopterName, email);
+		LOGGER.info("MCP tool invoked: adoptAnimal(animalId={})", animalId); // no adopter name or email: personal data
 		return animalRepository.findById(animalId)
 				.flatMap(animal -> {
 					AdoptionRequest request = new AdoptionRequest();
@@ -87,7 +87,7 @@ public class AnimalRescueMcpTools {
 	public List<AdoptionRequest> getPendingAdopters(
 			@McpToolParam(description = "The name of the animal to look up pending adopters for") String animalName
 	) {
-		LOGGER.info("MCP tool invoked: getPendingAdopters(animalName={})", animalName);
+		LOGGER.info("MCP tool invoked: getPendingAdopters");
 		return animalRepository.findByNameIgnoreCase(animalName)
 				.flatMap(animal -> adoptionRequests.findByAnimal(animal.getId())
 						.collectList())

@@ -66,16 +66,33 @@ public class AdoptionAssessor {
 		try {
 			AssessmentDraft draft = chatClient.prompt().system(SYSTEM_PROMPT).user(user).call().entity(AssessmentDraft.class);
 			if (draft == null || draft.fit() == null || draft.concern() == null) {
-				return unassessed(request, "model returned an incomplete assessment");
+				return withInjectionCheck(request, unassessed(request, "model returned an incomplete assessment"));
 			}
 			AdoptionAssessment assessment = new AdoptionAssessment(request.requestId(), request.revision(), draft.summary(),
 					draft.fit(), draft.concern(), nullToEmpty(draft.flags()), nullToEmpty(draft.followUps()), model, clock.instant());
 			return withInjectionCheck(request, assessment);
 		}
 		catch (RuntimeException e) {
-			log.warn("Assessment of request {} failed: {}", request.requestId(), e.toString());
-			return unassessed(request, "model reply could not be used");
+			if (!isUnusableReply(e)) {
+				// The model could not be reached or refused (timeout, rate limit, outage): not the notes' fault and
+				// likely to pass, so let the binder redeliver the message instead of recording a permanent non-result.
+				log.warn("Assessment of request {} failed, will be retried: {}", request.requestId(), e.toString());
+				throw e;
+			}
+			log.warn("Assessment of request {} not usable: {}", request.requestId(), e.toString());
+			return withInjectionCheck(request, unassessed(request, "model reply could not be used"));
 		}
+	}
+
+	/** A reply that arrived but is not the JSON we asked for (so retrying is unlikely to help). */
+	private static boolean isUnusableReply(Throwable e) {
+		for (Throwable t = e; t != null; t = t.getCause()) {
+			String type = t.getClass().getName();
+			if (type.startsWith("tools.jackson.") || type.startsWith("com.fasterxml.jackson.")) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/** Whatever the model said, notes that try to steer the assessor are flagged and rated HIGH concern. */
@@ -93,7 +110,7 @@ public class AdoptionAssessor {
 
 	private AdoptionAssessment unassessed(AdoptionRequestSubmitted request, String reason) {
 		return new AdoptionAssessment(request.requestId(), request.revision(), "Not assessed: " + reason,
-				AdoptionAssessment.Fit.OK, AdoptionAssessment.Concern.LOW, List.of("unassessed"), List.of(), model,
+				AdoptionAssessment.Fit.UNKNOWN, AdoptionAssessment.Concern.UNKNOWN, List.of("unassessed"), List.of(), model,
 				clock.instant());
 	}
 

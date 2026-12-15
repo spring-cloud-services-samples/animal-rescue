@@ -106,4 +106,41 @@ class AssessmentFlowTest {
 
 		assertThat(assessmentOf(request.getId())).isNull();
 	}
+
+	@Test
+	void clampsOverlongModelTextAndUnknownLabels() {
+		String longText = "x".repeat(5000);
+		var tooBig = new AdoptionAssessment(request.getId(), 1, longText, "AMAZING", "sky-high", List.of(longText), List.of(longText),
+				longText, Instant.parse("2026-12-15T00:00:00Z"));
+
+		store.save(tooBig).block();
+
+		AssessmentView view = assessmentOf(request.getId());
+		assertThat(view.status()).isEqualTo("ASSESSED");
+		assertThat(view.summary()).hasSize(1000);
+		assertThat(view.fit()).isEqualTo("UNKNOWN");
+		assertThat(view.concern()).isEqualTo("UNKNOWN");
+		assertThat(view.flags().get(0)).hasSize(2000);
+	}
+
+	@Test
+	void concurrentDeliveriesOfTheSameResultDoNotFail() {
+		var results = java.util.stream.IntStream.range(0, 8)
+				.mapToObj(i -> store.save(result(request.getId(), 1, "STRONG")).subscribeOn(reactor.core.scheduler.Schedulers.parallel()))
+				.toList();
+
+		reactor.core.publisher.Mono.when(results).block();
+
+		assertThat(assessmentOf(request.getId()).fit()).isEqualTo("STRONG");
+	}
+
+	@Test
+	void aNewerRevisionReplacesAnOlderOne() {
+		store.save(result(request.getId(), 1, "WEAK")).block();
+		store.save(result(request.getId(), 2, "STRONG")).block();
+		request.setRevision(2);
+		requests.save(request).block();
+
+		assertThat(assessmentOf(request.getId()).fit()).isEqualTo("STRONG");
+	}
 }

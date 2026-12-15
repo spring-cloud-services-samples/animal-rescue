@@ -7,7 +7,8 @@ import java.util.List;
 public record AdoptionAssessment(Long requestId, int revision, String summary, Fit fit, Concern concern,
 		List<String> flags, List<String> followUps, String model, Instant assessedAt) {
 
-	public enum Fit { STRONG, OK, WEAK }
+	/** UNKNOWN: the model's reply could not be used, so nothing is claimed either way. */
+	public enum Fit { STRONG, OK, WEAK, UNKNOWN }
 
-	public enum Concern { NONE, LOW, HIGH }
+	public enum Concern { NONE, LOW, HIGH, UNKNOWN }
 }

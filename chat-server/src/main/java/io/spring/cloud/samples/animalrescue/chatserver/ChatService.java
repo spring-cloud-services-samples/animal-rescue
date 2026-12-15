@@ -78,7 +78,11 @@ public class ChatService {
 			  about finding the right match between adopters and animals.
 			""";
 
-	/** Feature flag (Application Configuration) that lets the assistant submit adoption requests. */
+	/**
+	 * Feature flag (Application Configuration) that lets the assistant submit adoption requests and list adopters.
+	 * When no flag value is available (no config server, or it is down) animal-rescue.adoption-tools-default decides.
+	 * It is off unless set, so tools that change data and expose personal details fail closed.
+	 */
 	static final String ADOPTION_TOOLS_FLAG = "adoption-tools-enabled";
 
 	private static final String ADOPTION_DISABLED_NOTE = """
@@ -92,14 +96,17 @@ public class ChatService {
 	private final WebClient backendClient;
 	private final ToolCallbackProvider[] toolCallbackProviders;
 	private final Client flags;
+	private final boolean adoptionToolsDefault;
 
 	public ChatService(ChatClient.Builder chatClientBuilder,
 			ToolCallbackProvider[] toolCallbackProviders,
 			Client flags,
-			@Value("${animal-rescue.backend-url:http://localhost:8080}") String backendUrl) {
+			@Value("${animal-rescue.backend-url:http://localhost:8080}") String backendUrl,
+			@Value("${animal-rescue.adoption-tools-default:false}") boolean adoptionToolsDefault) {
 		this.backendClient = WebClient.create(backendUrl);
 		this.toolCallbackProviders = toolCallbackProviders;
 		this.flags = flags;
+		this.adoptionToolsDefault = adoptionToolsDefault;
 		this.chatClient = chatClientBuilder.build();
 	}
 
@@ -134,7 +141,8 @@ public class ChatService {
 	 */
 	public Flux<String> chat(String userMessage, List<ChatMessage> history,
 			String claimUsername, String sessionCookie) {
-		LOGGER.info("Processing chat message: {}", userMessage);
+		// Not the message itself: it can contain names, emails and other personal data
+		LOGGER.info("Processing chat message ({} characters)", userMessage == null ? 0 : userMessage.length());
 
 		return resolveUsername(claimUsername, sessionCookie)
 				.defaultIfEmpty("")
@@ -142,7 +150,7 @@ public class ChatService {
 					List<Message> messages = buildMessages(history);
 					String enrichedMessage = buildEnrichedMessage(userMessage, username);
 					return Mono.fromCallable(() -> {
-								boolean adoptionEnabled = flags.getBooleanValue(ADOPTION_TOOLS_FLAG, true);
+								boolean adoptionEnabled = flags.getBooleanValue(ADOPTION_TOOLS_FLAG, adoptionToolsDefault);
 								return chatClient.prompt()
 										.system(adoptionEnabled ? SYSTEM_PROMPT : SYSTEM_PROMPT + ADOPTION_DISABLED_NOTE)
 										.toolCallbacks(toolsForRequest(adoptionEnabled))

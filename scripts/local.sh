@@ -230,6 +230,10 @@ start() {
     BACKEND_RUN_ARGS="-Dspring-boot.run.profiles=local-gateway"
     startPlatformServices
   fi
+  if [[ $CONFIG_SERVER != "true" ]]; then
+    # No flags to read: keep chat adoption on for local runs (it is off by default so that it fails closed elsewhere)
+    export ANIMAL_RESCUE_ADOPTION_TOOLS_DEFAULT=true
+  fi
   startBackend "$1"
   startChatServer "$1"
   startFrontend "$1"

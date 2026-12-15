@@ -2,6 +2,7 @@ import {useMemo} from 'react';
 import DOMPurify from 'dompurify';
 import ReactMarkdown from 'react-markdown';
 import rehypeRaw from 'rehype-raw';
+import rehypeSanitize from 'rehype-sanitize';
 import './chat-markdown.css';
 
 const HTML_BLOCK_RE = /(<(?:table|ul|ol|div|blockquote)\b[\s\S]*?<\/(?:table|ul|ol|div|blockquote)>)/gi;
@@ -35,6 +36,8 @@ function stripCodeWrapping(text) {
     return cleaned;
 }
 
+// Model replies can echo text written by other users (adoption notes), so everything that is not already
+// sanitized with DOMPurify above goes through rehype-sanitize after rehype-raw.
 export default function ChatMarkdown({content}) {
     const parts = useMemo(() => renderMixed(stripCodeWrapping(content)), [content]);
 
@@ -43,7 +46,7 @@ export default function ChatMarkdown({content}) {
             {parts.map((part, i) =>
                 part.type === 'html'
                     ? <div key={i} dangerouslySetInnerHTML={{__html: DOMPurify.sanitize(part.value)}} />
-                    : <ReactMarkdown key={i} rehypePlugins={[rehypeRaw]}>{part.value}</ReactMarkdown>,
+                    : <ReactMarkdown key={i} rehypePlugins={[rehypeRaw, rehypeSanitize]}>{part.value}</ReactMarkdown>,
             )}
         </div>
     );
