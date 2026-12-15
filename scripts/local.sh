@@ -230,6 +230,11 @@ start() {
     BACKEND_RUN_ARGS="-Dspring-boot.run.profiles=local-gateway"
     startPlatformServices
   fi
+  if [[ $GATEWAY_MODE == "true" ]]; then
+    # The Local Authorization Server has a single user ("user"): make it the animal rescue employee. Without the gateway
+    # the employee is alice (the default) and bob is a potential adopter.
+    export ANIMAL_RESCUE_EMPLOYEES=user
+  fi
   if [[ $CONFIG_SERVER != "true" ]]; then
     # No flags to read: keep chat adoption on for local runs (it is off by default so that it fails closed elsewhere)
     export ANIMAL_RESCUE_ADOPTION_TOOLS_DEFAULT=true

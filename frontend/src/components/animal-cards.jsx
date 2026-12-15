@@ -9,7 +9,8 @@ export default class AnimalCards extends React.Component {
         const cards = this.props.animals.map(animal => (
             <AnimalCard animal={animal}
                         key={animal.id}
-                        username={this.props.username}/>
+                        username={this.props.username}
+                        isEmployee={this.props.isEmployee}/>
         ));
         return (
             <div>
@@ -30,6 +31,7 @@ export default class AnimalCards extends React.Component {
 
 AnimalCards.propTypes = {
     username: PropTypes.string.isRequired,
+    isEmployee: PropTypes.bool,
     animals: PropTypes.arrayOf(PropTypes.shape({
         id: PropTypes.number.isRequired,
     })),

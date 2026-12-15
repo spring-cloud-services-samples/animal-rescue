@@ -47,7 +47,7 @@ public class AnimalRescueMcpTools {
 	public List<Animal> getAvailableAnimals() {
 		LOGGER.info("MCP tool invoked: getAvailableAnimals");
 		return animalRepository.findAll()
-				.delayUntil(animal -> adoptionRequests.findByAnimal(animal.getId())
+				.delayUntil(animal -> adoptionRequests.findByAnimal(animal.getId(), false)
 						.collect(Collectors.toSet())
 						.doOnNext(animal::setAdoptionRequests))
 				.collectList()
@@ -82,14 +82,14 @@ public class AnimalRescueMcpTools {
 
 	@McpTool(name = "getPendingAdopters",
 			description = "Get the list of pending adopters for a specific animal. " +
-					"Requires the animal's name. Returns adopter names, emails, and notes, plus an AI assessment of each adopter's notes (fit, concern, summary, follow-up questions) when available; status PENDING means it is not ready yet. " +
+					"Requires the animal's name. Returns adopter names, emails, and notes,. " +
 					"This tool should only be used for authenticated users.")
 	public List<AdoptionRequest> getPendingAdopters(
 			@McpToolParam(description = "The name of the animal to look up pending adopters for") String animalName
 	) {
 		LOGGER.info("MCP tool invoked: getPendingAdopters");
 		return animalRepository.findByNameIgnoreCase(animalName)
-				.flatMap(animal -> adoptionRequests.findByAnimal(animal.getId())
+				.flatMap(animal -> adoptionRequests.findByAnimal(animal.getId(), false)
 						.collectList())
 				.defaultIfEmpty(Collections.emptyList())
 				.block();

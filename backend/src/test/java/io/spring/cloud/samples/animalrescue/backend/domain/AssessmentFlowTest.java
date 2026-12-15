@@ -56,7 +56,7 @@ class AssessmentFlowTest {
 	}
 
 	private AssessmentView assessmentOf(long id) {
-		return service.findByAnimal(9L).filter(r -> r.getId().equals(id)).blockFirst().getAssessment();
+		return service.findByAnimal(9L, true).filter(r -> r.getId().equals(id)).blockFirst().getAssessment();
 	}
 
 	@Test
@@ -142,5 +142,15 @@ class AssessmentFlowTest {
 		requests.save(request).block();
 
 		assertThat(assessmentOf(request.getId()).fit()).isEqualTo("STRONG");
+	}
+
+	@Test
+	void showsNoAssessmentUnlessTheCallerAsksForThem() {
+		store.save(result(request.getId(), 1, "STRONG")).block();
+
+		AdoptionRequest withoutAssessment = service.findByAnimal(9L, false)
+				.filter(r -> r.getId().equals(request.getId())).blockFirst();
+
+		assertThat(withoutAssessment.getAssessment()).isNull();
 	}
 }

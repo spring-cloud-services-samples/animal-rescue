@@ -43,6 +43,10 @@ spring:
             - "Header=API-Version,2.0"
           filters:
             - "StripPrefix=1"
+            - "RemoveRequestHeader=X-User-Name"
+            - "RemoveRequestHeader=X-User-Sub"
+            - "ClaimHeader=user_name,X-User-Name"
+            - "ClaimHeader=sub,X-User-Sub"
             - "RateLimit=2,10s"
         - id: "backend-2-retrieve-pets-for-adoption"
           uri: "http://localhost:8080"
@@ -52,6 +56,10 @@ spring:
             - "Method=GET"
           filters:
             - "StripPrefix=1"
+            - "RemoveRequestHeader=X-User-Name"
+            - "RemoveRequestHeader=X-User-Sub"
+            - "ClaimHeader=user_name,X-User-Name"
+            - "ClaimHeader=sub,X-User-Sub"
             - "RateLimit=2,10s"
         - id: "backend-3-retrieve-user-information"
           uri: "http://localhost:8080"
@@ -63,14 +71,24 @@ spring:
             - "StripPrefix=1"
             - "ClaimHeader=user_name,X-User-Name"
             - "ClaimHeader=sub,X-User-Sub"
-        - id: "backend-4-retrieve-feature-flags"
+        - id: "backend-4-retrieve-the-current-user-and-role"
+          uri: "http://localhost:8080"
+          predicates:
+            - "Path=/api/me"
+            - "Method=GET"
+          filters:
+            - "SsoLogin"
+            - "StripPrefix=1"
+            - "ClaimHeader=user_name,X-User-Name"
+            - "ClaimHeader=sub,X-User-Sub"
+        - id: "backend-5-retrieve-feature-flags"
           uri: "http://localhost:8080"
           predicates:
             - "Path=/api/features"
             - "Method=GET"
           filters:
             - "StripPrefix=1"
-        - id: "backend-5-pet-adoption-api"
+        - id: "backend-6-pet-adoption-api"
           uri: "http://localhost:8080"
           predicates:
             - "Path=/api/animals/{animalId}/adoption-requests"
@@ -80,7 +98,7 @@ spring:
             - "StripPrefix=1"
             - "ClaimHeader=user_name,X-User-Name"
             - "ClaimHeader=sub,X-User-Sub"
-        - id: "backend-6-pet-adoption-api"
+        - id: "backend-7-pet-adoption-api"
           uri: "http://localhost:8080"
           predicates:
             - "Path=/api/animals/{animalId}/adoption-requests/{adoptionId}"

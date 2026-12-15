@@ -68,6 +68,10 @@ springdoc:
 animals:
   page-size: 3
 
+animal-rescue:
+  # Animal rescue employees (usernames). Everyone else is a potential adopter; only employees see AI assessments.
+  employees: alice
+
 # adoption-assessment (feature flag) turns publishing on. The result consumer must be bound at startup:
 adoption-assessment:
   consumer:

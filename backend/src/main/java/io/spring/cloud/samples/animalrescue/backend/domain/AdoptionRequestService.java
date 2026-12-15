@@ -11,7 +11,7 @@ import io.spring.cloud.samples.animalrescue.backend.messaging.AssessmentPublishe
 
 import org.springframework.stereotype.Service;
 
-/** Reads adoption requests and, when the adoption-assessment flag is on, attaches the AI assessment (or PENDING). */
+/** Reads adoption requests and, for employees when the adoption-assessment flag is on, attaches the AI assessment (or PENDING). */
 @Service
 public class AdoptionRequestService {
 
@@ -25,9 +25,13 @@ public class AdoptionRequestService {
 		this.flags = flags;
 	}
 
-	public Flux<AdoptionRequest> findByAnimal(Long animal) {
+	/**
+	 * @param withAssessments true only for animal rescue employees: assessments are internal notes about people, so
+	 *                        potential adopters (and anonymous visitors) never see them
+	 */
+	public Flux<AdoptionRequest> findByAnimal(Long animal, boolean withAssessments) {
 		Flux<AdoptionRequest> found = repository.findByAnimal(animal);
-		if (!flags.getBooleanValue(AssessmentPublisher.FLAG, false)) {
+		if (!withAssessments || !flags.getBooleanValue(AssessmentPublisher.FLAG, false)) {
 			return found;
 		}
 		return found.collectList().flatMapMany(list -> assessments

@@ -54,6 +54,15 @@ export async function getUsername() {
         });
 }
 
+// Who the signed-in user is and whether they work for the animal rescue (employees see AI assessments of adopters).
+// Not signed in, or the call fails: a potential adopter.
+export async function getMe() {
+    return axios
+        .get(`${backendBaseUrl}/me`)
+        .then(res => ({username: res.data.username, employee: res.data.employee === true}))
+        .catch(() => ({username: '', employee: false}));
+}
+
 // Feature flags (Application Configuration). If they cannot be fetched, everything stays enabled.
 export async function getFeatures() {
     return axios

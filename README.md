@@ -100,6 +100,16 @@ The backend uses form login for local development with two test accounts: `alice
 
 In a real deployment with Spring Cloud Gateway on Tanzu Platform, OAuth2 login is managed by the gateway and the `ClaimHeader` filter forwards the authenticated user's JWT claims (e.g. `user_name`, `sub`) as HTTP headers (`X-User-Name`, `X-User-Sub`) to backend services.
 
+### Roles: employees and adopters
+
+Two roles exist. Animal Rescue **employees** are the usernames in `animal-rescue.employees` (env `ANIMAL_RESCUE_EMPLOYEES`, default `alice`); everyone else, including `bob` and anonymous visitors, is a potential adopter.
+
+- `GET /animals` includes each adoption request's AI `assessment` only when the caller is an employee. Adopters and anonymous callers never receive it.
+- `GET /me` returns `{username, employee}`; the UI uses it to show the assessment badge and popup only to employees.
+- The chat/MCP tools have no caller identity, so they never show assessments.
+- With `local.sh --gateway`, the Local Authorization Server's only user is `user`, so `ANIMAL_RESCUE_EMPLOYEES=user` is set for you.
+- The backend trusts the `X-User-Name` header. The gateway strips client-supplied copies (`RemoveRequestHeader`) and sets it from the token, so keep the backend reachable only through the gateway.
+
 ### Tests
 
 ```bash

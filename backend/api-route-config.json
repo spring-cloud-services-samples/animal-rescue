@@ -6,16 +6,16 @@
       "path": "/api/animals",
       "method": "GET",
       "predicates": [ "Header=API-Version,2.0" ],
-      "filters": [ "RateLimit=2,10s" ],
+      "filters": [ "RemoveRequestHeader=X-User-Name", "RemoveRequestHeader=X-User-Sub", "ClaimHeader=user_name,X-User-Name", "ClaimHeader=sub,X-User-Sub", "RateLimit=2,10s" ],
       "order": 0,
       "tags": ["pet adoption"]
     },
     {
       "title": "Retrieve pets for adoption.",
-      "description": "Retrieve all of the animals who are up for pet adoption.",
+      "description": "Retrieve all of the animals who are up for pet adoption. Signed-in employees also get the AI assessments of adoption requests (other callers' X-User-* headers are removed first, so nobody can claim to be an employee).",
       "path": "/api/animals",
       "method": "GET",
-      "filters": [ "RateLimit=2,10s" ],
+      "filters": [ "RemoveRequestHeader=X-User-Name", "RemoveRequestHeader=X-User-Sub", "ClaimHeader=user_name,X-User-Name", "ClaimHeader=sub,X-User-Sub", "RateLimit=2,10s" ],
       "order": 10,
       "tags": ["pet adoption"]
     },
@@ -23,6 +23,15 @@
       "title": "Retrieve user information",
       "description": "Retrieve the current authenticated user's information.",
       "path": "/api/whoami",
+      "method": "GET",
+      "sso-enabled": true,
+      "filters": [ "ClaimHeader=user_name,X-User-Name", "ClaimHeader=sub,X-User-Sub" ],
+      "tags": ["sso"]
+    },
+    {
+      "title": "Retrieve the current user and role",
+      "description": "The signed-in username and whether the user is an animal rescue employee.",
+      "path": "/api/me",
       "method": "GET",
       "sso-enabled": true,
       "filters": [ "ClaimHeader=user_name,X-User-Name", "ClaimHeader=sub,X-User-Sub" ],

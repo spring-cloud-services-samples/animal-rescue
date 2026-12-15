@@ -6,7 +6,7 @@ import logo from './logo.svg';
 import AnimalCards from "./components/animal-cards";
 import Carousel from "./components/carousel";
 import ChatSidebar from "./components/chat-sidebar";
-import {getAnimals, getFeatures, getUsername, sendChatMessage} from "./httpClient";
+import {getAnimals, getFeatures, getMe, getUsername, sendChatMessage} from "./httpClient";
 import {AppContext} from "./AppContext";
 
 const PENDING = 'pending', AUTHENTICATED = 'authenticated', ANONYMOUS = 'anonymous';
@@ -22,6 +22,7 @@ export default class App extends React.Component {
         super(props, context);
         this.state = {
             username: '',
+            isEmployee: false,
             animals: [],
             page: 0,
             hasMore: false,
@@ -59,11 +60,29 @@ export default class App extends React.Component {
     };
 
     getUsername = () => {
-        getUsername().then(name => this.setState({
-            username: name,
-            userStatus: name === '' ? ANONYMOUS : AUTHENTICATED,
-        }));
+        getUsername().then(name => {
+            this.setState({
+                username: name,
+                userStatus: name === '' ? ANONYMOUS : AUTHENTICATED,
+            });
+            if (name !== '') {
+                getMe().then(me => this.setState({isEmployee: me.employee}));
+            }
+        });
     };
+
+    // No reload is needed once we know the user is an employee: the backend decides from the session, so the first
+    // animal list already carries the assessments for them.
+    // Reloads the animals already on screen in one request (assessments arrive a while after an adoption request)
+    refreshLoadedAnimals = () => {
+        const loaded = Math.max(this.state.animals.length, 1);
+        getAnimals(0, loaded).then(data => this.setState({animals: data.animals}));
+    };
+
+    hasPendingAssessments() {
+        return this.state.animals.some(animal => animal.adoptionRequests
+            .some(request => request.assessment && request.assessment.status === 'PENDING'));
+    }
 
     toggleSidebar = () => {
         this.setState(prev => ({isSidebarOpen: !prev.isSidebarOpen}));
@@ -184,10 +203,17 @@ export default class App extends React.Component {
         this.fetchFeatures();
         // feature flags can change while the page is open
         this.featuresTimer = setInterval(this.fetchFeatures, 15000);
+        // an employee's badges fill in as the assessments arrive
+        this.assessmentsTimer = setInterval(() => {
+            if (this.state.isEmployee && this.hasPendingAssessments()) {
+                this.refreshLoadedAnimals();
+            }
+        }, 15000);
     }
 
     componentWillUnmount() {
         clearInterval(this.featuresTimer);
+        clearInterval(this.assessmentsTimer);
     }
 
     render() {
@@ -204,6 +230,7 @@ export default class App extends React.Component {
                 <div className={"App-body"}>
                     <AppContext.Provider value={{refresh: () => this.fetchAnimals()}}>
                         <AnimalCards username={this.state.username}
+                                     isEmployee={this.state.isEmployee}
                                      animals={this.state.animals}
                                      hasMore={this.state.hasMore}
                                      onLoadMore={this.loadMore}/>

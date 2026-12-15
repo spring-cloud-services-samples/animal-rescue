@@ -2,6 +2,7 @@ import React from 'react';
 import * as PropTypes from 'prop-types';
 import {Card, Icon, Image} from 'semantic-ui-react';
 import AdoptionRequestModal from "./adoption-request-modal";
+import AssessmentBadge from "./assessment-badge";
 
 
 export default class AnimalCard extends React.Component {
@@ -33,6 +34,16 @@ export default class AnimalCard extends React.Component {
                         <span className="pending-number">{this.props.animal.adoptionRequests.length}</span>
                         <span> </span>Pending Adopters
                     </div>
+                    {this.props.isEmployee && this.props.animal.adoptionRequests.length > 0 && (
+                        <div className="applicants">
+                            {this.props.animal.adoptionRequests.map(request => (
+                                <div className="applicant" key={request.id}>
+                                    <span className="applicant-name">{request.adopterName}</span>
+                                    <AssessmentBadge assessment={request.assessment}/>
+                                </div>
+                            ))}
+                        </div>
+                    )}
                     <div className='ui two buttons'>
                         <AdoptionRequestModal animal={this.props.animal}
                                               existingRequest={this.findExistingRequest()}
@@ -52,9 +63,11 @@ AnimalCard.propTypes = {
         rescueDate: PropTypes.string.isRequired,
         description: PropTypes.string.isRequired,
         adoptionRequests: PropTypes.arrayOf(PropTypes.shape({
+            id: PropTypes.number,
             adopterName: PropTypes.string.isRequired,
         })).isRequired,
     }).isRequired,
     username: PropTypes.string.isRequired,
+    isEmployee: PropTypes.bool,
 };
 

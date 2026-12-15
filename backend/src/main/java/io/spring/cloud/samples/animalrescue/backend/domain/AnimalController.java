@@ -1,7 +1,9 @@
 package io.spring.cloud.samples.animalrescue.backend.domain;
 
 import io.spring.cloud.samples.animalrescue.backend.messaging.AssessmentPublisher;
+import io.spring.cloud.samples.animalrescue.backend.security.Employees;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -28,14 +30,17 @@ public class AnimalController {
 	private final AnimalRepository animalRepository;
 	private final AdoptionRequestRepository adoptionRequestRepository;
 	private final AdoptionRequestService adoptionRequests;
+	private final Employees employees;
 	private final AssessmentPublisher assessmentPublisher;
 	private final AnimalsSettings animalsSettings;
 
 	public AnimalController(AnimalRepository animalRepository, AdoptionRequestRepository adoptionRequestRepository,
-			AdoptionRequestService adoptionRequests, AssessmentPublisher assessmentPublisher, AnimalsSettings animalsSettings) {
+			AdoptionRequestService adoptionRequests, Employees employees, AssessmentPublisher assessmentPublisher,
+			AnimalsSettings animalsSettings) {
 		this.animalRepository = animalRepository;
 		this.adoptionRequestRepository = adoptionRequestRepository;
 		this.adoptionRequests = adoptionRequests;
+		this.employees = employees;
 		this.assessmentPublisher = assessmentPublisher;
 		this.animalsSettings = animalsSettings;
 	}
@@ -46,14 +51,14 @@ public class AnimalController {
 		description = "Retrieve all of the animals who are up for pet adoption.",
 		tags = {"pet adoption"}
 	)
-	public Flux<Animal> getAllAnimals() {
+	public Flux<Animal> getAllAnimals(@Parameter(hidden = true) Mono<Principal> principal) {
 		LOGGER.info("Received get all animals request");
 		// This code is prioritized to be more readable and maintainable
 		// and causes the "N+1 selects problem". Take care of referring to the code.
-		return animalRepository.findAll()
-				.delayUntil(animal -> adoptionRequests.findByAnimal(animal.getId())
+		return employees.isEmployee(principal).flatMapMany(employee -> animalRepository.findAll()
+				.delayUntil(animal -> adoptionRequests.findByAnimal(animal.getId(), employee)
 						.collect(Collectors.toSet())
-						.doOnNext(animal::setAdoptionRequests));
+						.doOnNext(animal::setAdoptionRequests)));
 	}
 
 	@GetMapping(value = "/animals", version = "2.0")
@@ -64,18 +69,19 @@ public class AnimalController {
 	)
 	public Mono<AnimalPage> getAnimalsPaginated(
 		@RequestParam(defaultValue = "0") int page,
-		@RequestParam(name = "size", required = false) Integer requestedSize
+		@RequestParam(name = "size", required = false) Integer requestedSize,
+		@Parameter(hidden = true) Mono<Principal> principal
 	) {
 		int size = animalsSettings.pageSize(requestedSize);
 		LOGGER.info("Received paginated get animals request (page={}, size={})", page, size);
 		Mono<Long> countMono = animalRepository.count();
-		Mono<List<Animal>> animalsMono = animalRepository.findAll()
+		Mono<List<Animal>> animalsMono = employees.isEmployee(principal).flatMap(employee -> animalRepository.findAll()
 			.skip((long) page * size)
 			.take(size)
-			.delayUntil(animal -> adoptionRequests.findByAnimal(animal.getId())
+			.delayUntil(animal -> adoptionRequests.findByAnimal(animal.getId(), employee)
 				.collect(Collectors.toSet())
 				.doOnNext(animal::setAdoptionRequests))
-			.collectList();
+			.collectList());
 
 		return Mono.zip(countMono, animalsMono)
 			.map(tuple -> {

@@ -35,6 +35,7 @@ export default defineConfig({
     // Used when running without the API gateway (scripts/local.sh start): the backend serves form login and the API.
     proxy: {
       '^/(animals|features|whoami|login|logout)': 'http://localhost:8080',
+      '^/me($|\\?)': 'http://localhost:8080',
     },
   },
 });
