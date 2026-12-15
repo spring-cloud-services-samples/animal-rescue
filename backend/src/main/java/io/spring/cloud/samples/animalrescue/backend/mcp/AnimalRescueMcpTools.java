@@ -7,6 +7,8 @@ import java.util.stream.Collectors;
 import reactor.core.publisher.Mono;
 
 import io.spring.cloud.samples.animalrescue.backend.domain.AdoptionRequestRepository;
+import io.spring.cloud.samples.animalrescue.backend.domain.AdoptionRequestService;
+import io.spring.cloud.samples.animalrescue.backend.messaging.AssessmentPublisher;
 import io.spring.cloud.samples.animalrescue.backend.domain.Animal;
 import io.spring.cloud.samples.animalrescue.backend.domain.AnimalRepository;
 import org.slf4j.Logger;
@@ -25,11 +27,16 @@ public class AnimalRescueMcpTools {
 
 	private final AnimalRepository animalRepository;
 	private final AdoptionRequestRepository adoptionRequestRepository;
+	private final AdoptionRequestService adoptionRequests;
+	private final AssessmentPublisher assessmentPublisher;
 
 	public AnimalRescueMcpTools(AnimalRepository animalRepository,
-			AdoptionRequestRepository adoptionRequestRepository) {
+			AdoptionRequestRepository adoptionRequestRepository, AdoptionRequestService adoptionRequests,
+			AssessmentPublisher assessmentPublisher) {
 		this.animalRepository = animalRepository;
 		this.adoptionRequestRepository = adoptionRequestRepository;
+		this.adoptionRequests = adoptionRequests;
+		this.assessmentPublisher = assessmentPublisher;
 	}
 
 	@McpTool(name = "getAvailableAnimals",
@@ -40,7 +47,7 @@ public class AnimalRescueMcpTools {
 	public List<Animal> getAvailableAnimals() {
 		LOGGER.info("MCP tool invoked: getAvailableAnimals");
 		return animalRepository.findAll()
-				.delayUntil(animal -> adoptionRequestRepository.findByAnimal(animal.getId())
+				.delayUntil(animal -> adoptionRequests.findByAnimal(animal.getId())
 						.collect(Collectors.toSet())
 						.doOnNext(animal::setAdoptionRequests))
 				.collectList()
@@ -66,6 +73,7 @@ public class AnimalRescueMcpTools {
 					request.setNotes(notes != null ? notes : "");
 					request.setAnimal(animalId);
 					return adoptionRequestRepository.save(request)
+							.doOnNext(saved -> assessmentPublisher.publish(saved, animal))
 							.map(saved -> "Adoption request submitted successfully for " + animal.getName() + "!");
 				})
 				.switchIfEmpty(Mono.just("Error: Animal with id " + animalId + " doesn't exist!"))
@@ -74,14 +82,14 @@ public class AnimalRescueMcpTools {
 
 	@McpTool(name = "getPendingAdopters",
 			description = "Get the list of pending adopters for a specific animal. " +
-					"Requires the animal's name. Returns adopter names, emails, and notes. " +
+					"Requires the animal's name. Returns adopter names, emails, and notes, plus an AI assessment of each adopter's notes (fit, concern, summary, follow-up questions) when available; status PENDING means it is not ready yet. " +
 					"This tool should only be used for authenticated users.")
 	public List<AdoptionRequest> getPendingAdopters(
 			@McpToolParam(description = "The name of the animal to look up pending adopters for") String animalName
 	) {
 		LOGGER.info("MCP tool invoked: getPendingAdopters(animalName={})", animalName);
 		return animalRepository.findByNameIgnoreCase(animalName)
-				.flatMap(animal -> adoptionRequestRepository.findByAnimal(animal.getId())
+				.flatMap(animal -> adoptionRequests.findByAnimal(animal.getId())
 						.collectList())
 				.defaultIfEmpty(Collections.emptyList())
 				.block();

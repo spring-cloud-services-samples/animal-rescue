@@ -2,6 +2,7 @@ package io.spring.cloud.samples.animalrescue.backend.domain;
 
 import jakarta.validation.constraints.NotNull;
 import org.springframework.data.annotation.Id;
+import org.springframework.data.annotation.Transient;
 
 
 public class AdoptionRequest {
@@ -17,6 +18,13 @@ public class AdoptionRequest {
 	private String notes;
 
 	private Long animal;
+
+	/** Incremented when the notes change, so a late assessment of old notes is not shown as current. */
+	private int revision = 1;
+
+	/** Set only when the adoption-assessment flag is on. */
+	@Transient
+	private AssessmentView assessment;
 
 	@Override
 	public String toString() {
@@ -67,5 +75,21 @@ public class AdoptionRequest {
 
 	public void setAnimal(Long animal) {
 		this.animal = animal;
+	}
+
+	public int getRevision() {
+		return revision;
+	}
+
+	public void setRevision(int revision) {
+		this.revision = revision;
+	}
+
+	public AssessmentView getAssessment() {
+		return assessment;
+	}
+
+	public void setAssessment(AssessmentView assessment) {
+		this.assessment = assessment;
 	}
 }

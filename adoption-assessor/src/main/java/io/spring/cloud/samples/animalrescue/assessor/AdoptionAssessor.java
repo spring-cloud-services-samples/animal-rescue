@@ -33,12 +33,13 @@ public class AdoptionAssessor {
 
 	public AdoptionAssessment assess(AdoptionRequestSubmitted request) {
 		String user = """
-			Animal: %s (%s)
+			Animal: %s
+			About the animal: %s
 			Adopter: %s
 			Notes between the markers:
 			<<<NOTES
 			%s
-			NOTES>>>""".formatted(request.animalName(), request.species(), request.adopterName(),
+			NOTES>>>""".formatted(request.animalName(), request.animalDescription(), request.adopterName(),
 				request.notes() == null ? "" : request.notes());
 		try {
 			AssessmentDraft draft = chatClient.prompt().system(SYSTEM_PROMPT).user(user).call().entity(AssessmentDraft.class);

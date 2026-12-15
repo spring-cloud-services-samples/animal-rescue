@@ -1,5 +1,6 @@
 package io.spring.cloud.samples.animalrescue.backend.domain;
 
+import io.spring.cloud.samples.animalrescue.backend.messaging.AssessmentPublisher;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -16,6 +17,7 @@ import reactor.core.publisher.Mono;
 
 import java.security.Principal;
 import java.util.List;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 @RestController
@@ -25,12 +27,16 @@ public class AnimalController {
 
 	private final AnimalRepository animalRepository;
 	private final AdoptionRequestRepository adoptionRequestRepository;
+	private final AdoptionRequestService adoptionRequests;
+	private final AssessmentPublisher assessmentPublisher;
 	private final AnimalsSettings animalsSettings;
 
 	public AnimalController(AnimalRepository animalRepository, AdoptionRequestRepository adoptionRequestRepository,
-			AnimalsSettings animalsSettings) {
+			AdoptionRequestService adoptionRequests, AssessmentPublisher assessmentPublisher, AnimalsSettings animalsSettings) {
 		this.animalRepository = animalRepository;
 		this.adoptionRequestRepository = adoptionRequestRepository;
+		this.adoptionRequests = adoptionRequests;
+		this.assessmentPublisher = assessmentPublisher;
 		this.animalsSettings = animalsSettings;
 	}
 
@@ -45,7 +51,7 @@ public class AnimalController {
 		// This code is prioritized to be more readable and maintainable
 		// and causes the "N+1 selects problem". Take care of referring to the code.
 		return animalRepository.findAll()
-				.delayUntil(animal -> adoptionRequestRepository.findByAnimal(animal.getId())
+				.delayUntil(animal -> adoptionRequests.findByAnimal(animal.getId())
 						.collect(Collectors.toSet())
 						.doOnNext(animal::setAdoptionRequests));
 	}
@@ -66,7 +72,7 @@ public class AnimalController {
 		Mono<List<Animal>> animalsMono = animalRepository.findAll()
 			.skip((long) page * size)
 			.take(size)
-			.delayUntil(animal -> adoptionRequestRepository.findByAnimal(animal.getId())
+			.delayUntil(animal -> adoptionRequests.findByAnimal(animal.getId())
 				.collect(Collectors.toSet())
 				.doOnNext(animal::setAdoptionRequests))
 			.collectList();
@@ -101,10 +107,12 @@ public class AnimalController {
 		LOGGER.info("Received submit adoption request from {}", principal.getName());
 		adoptionRequest.setAnimal(animalId);
 		adoptionRequest.setAdopterName(principal.getName());
+		adoptionRequest.setRevision(1);
 		return animalRepository
 				.findById(animalId)
 				.switchIfEmpty(Mono.error(() -> new IllegalArgumentException(String.format("Animal with id %s doesn't exist!", animalId))))
-				.then(adoptionRequestRepository.save(adoptionRequest))
+				.flatMap(animal -> adoptionRequestRepository.save(adoptionRequest)
+						.doOnNext(saved -> assessmentPublisher.publish(saved, animal)))
 				.then();
 	}
 
@@ -124,7 +132,7 @@ public class AnimalController {
 		return animalRepository
 				.findById(animalId)
 				.switchIfEmpty(Mono.error(() -> new IllegalArgumentException(String.format("Animal with id %s doesn't exist!", animalId))))
-				.thenMany(adoptionRequestRepository.findByAnimal(animalId)
+				.flatMapMany(animal -> adoptionRequestRepository.findByAnimal(animalId)
 						.filter(ar -> ar.getId().equals(adoptionRequestId))
 						.switchIfEmpty(Mono.error(() -> new IllegalArgumentException(String.format("AdoptionRequest with id %s doesn't exist!",
 								adoptionRequestId))))
@@ -133,10 +141,14 @@ public class AnimalController {
 								throw new AccessDeniedException(String.format("User %s has cannot delete user %s's adoption request",
 										principal.getName(), existing.getAdopterName()));
 							}
+							if (!Objects.equals(existing.getNotes(), adoptionRequest.getNotes())) {
+								existing.setRevision(existing.getRevision() + 1);
+							}
 							existing.setEmail(adoptionRequest.getEmail());
 							existing.setNotes(adoptionRequest.getNotes());
 						})
-						.flatMap(adoptionRequestRepository::save))
+						.flatMap(adoptionRequestRepository::save)
+						.doOnNext(saved -> assessmentPublisher.publish(saved, animal)))
 				.then();
 	}
 

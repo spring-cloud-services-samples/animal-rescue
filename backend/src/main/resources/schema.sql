@@ -11,5 +11,19 @@ create table adoption_request (
   animal bigint not null,
   adopter_name varchar(255) not null,
   email varchar(255) not null,
-  notes varchar(1000)
+  notes varchar(1000),
+  revision int default 1 not null
+);
+
+-- Written by the consumer of the adoption-assessments stream (see messaging/)
+create table adoption_assessment (
+  request_id bigint primary key,
+  revision int not null,
+  summary varchar(1000),
+  fit varchar(10) not null,
+  concern varchar(10) not null,
+  flags varchar(2000),
+  follow_ups varchar(2000),
+  model varchar(100),
+  assessed_at varchar(40)
 );

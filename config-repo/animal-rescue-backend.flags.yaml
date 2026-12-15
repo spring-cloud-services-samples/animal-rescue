@@ -7,3 +7,10 @@ flags:
       "on": true
       "off": false
     defaultVariant: "on"
+  # Publish adoption requests for AI assessment (Tanzu Data Flow stream) and show results. Needs the TDF broker.
+  adoption-assessment:
+    state: ENABLED
+    variants:
+      "on": true
+      "off": false
+    defaultVariant: "off"

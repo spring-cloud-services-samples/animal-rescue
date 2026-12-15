@@ -1,5 +1,9 @@
 ---
 management:
+  health:
+    rabbit:
+      # The broker is optional: the app is healthy without it
+      enabled: false
   endpoint:
     health:
       show-details: always
@@ -21,8 +25,29 @@ spring:
     config:
       feature-flag:
         poll-interval: 10s
+    stream:
+      bindings:
+        # StreamBridge output. The TDF stream "assess" (:adoption-requests > adoption-assessor > :adoption-assessments)
+        # consumes it; required-groups makes the queue exist so nothing is lost before the stream is deployed.
+        adoption-requests:
+          destination: adoption-requests
+          content-type: application/json
+          producer:
+            required-groups: assess
+        # Bound only when adoption-assessment.consumer.enabled=true
+        assessmentResult-in-0:
+          destination: adoption-assessments
+          group: backend
+          content-type: application/json
   main:
     web-application-type: reactive
+  rabbitmq:
+    # The TDF broker (local: kubectl port-forward on 5673, see tdf/README.md). Only used when adoption-assessment is on.
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+    connection-timeout: 2s
   ai:
     mcp:
       server:
@@ -42,3 +67,8 @@ springdoc:
 # Overridable from the config server (config-repo/animal-rescue-backend.yml); POST /actuator/refresh to apply
 animals:
   page-size: 3
+
+# adoption-assessment (feature flag) turns publishing on. The result consumer must be bound at startup:
+adoption-assessment:
+  consumer:
+    enabled: false
