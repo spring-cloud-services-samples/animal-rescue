@@ -14,6 +14,11 @@ CONFIG_REPO_GIT="$ROOT_DIR/scripts/out/config-repo-git"
 # Set by --mock-llm: replace the AI model with the scripted mock in e2e/mock-llm (fast, deterministic chat tests).
 MOCK_LLM="false"
 MOCK_LLM_PORT=9999
+# Set by --tdf: also run the AI assessment pipeline on the local Tanzu Data Flow cluster (see tdf/README.md). Implies --config-server
+# (the adoption-assessment feature flag) and needs the cluster from tdf/install.sh to be up.
+TDF="false"
+TDF_KUBECONFIG="$ROOT_DIR/scripts/out/kubeconfig-tdf"
+TDF_BROKER_PORT=5673 # not 5672: that may be a RabbitMQ already running on the laptop
 
 # Prefer the node on the PATH, fall back to the one the Maven build installs
 nodeBin() {
@@ -37,8 +42,8 @@ waitForHttp() {
 }
 
 stopMockLlm() {
-  if lsof -i:$MOCK_LLM_PORT -t &> /dev/null; then
-    kill $(lsof -i:$MOCK_LLM_PORT -t) || true
+  if lsof -iTCP:$MOCK_LLM_PORT -sTCP:LISTEN -t &> /dev/null; then
+    kill $(lsof -iTCP:$MOCK_LLM_PORT -sTCP:LISTEN -t) || true
   fi
 }
 
@@ -47,6 +52,50 @@ startMockLlm() {
   printf "\n======== Starting mock LLM (%s) ========\n" "$MOCK_LLM_PORT"
   MOCK_LLM_PORT=$MOCK_LLM_PORT "$(nodeBin)" "$ROOT_DIR/e2e/mock-llm/server.mjs" > "$ROOT_DIR/scripts/out/mock_llm_output.log" 2>&1 &
   export OPENAI_BASE_URL="http://localhost:$MOCK_LLM_PORT/v1" OPENAI_API_KEY="mock" OPENAI_MODEL="mock-model"
+}
+
+portForward() { # portForward <local port> <service> <remote port>
+  if lsof -iTCP:$1 -sTCP:LISTEN -t &> /dev/null; then kill $(lsof -iTCP:$1 -sTCP:LISTEN -t) || true; fi
+  KUBECONFIG="$TDF_KUBECONFIG" kubectl -n dataflow port-forward "svc/$2" "$1:$3" > "$ROOT_DIR/scripts/out/port_forward_$1.log" 2>&1 &
+  for ((i = 0; i < 20; i++)); do lsof -iTCP:$1 -sTCP:LISTEN -t &> /dev/null && return 0; sleep 0.5; done
+  echo "port-forward to $2 failed, see scripts/out/port_forward_$1.log"; return 1
+}
+
+brokerSecret() {
+  KUBECONFIG="$TDF_KUBECONFIG" kubectl -n dataflow get secret dataflow-mq-default-user -o jsonpath="{.data.$1}" | base64 -d
+}
+
+stopTdf() {
+  for port in $TDF_BROKER_PORT 9393; do
+    if lsof -iTCP:$port -sTCP:LISTEN -t &> /dev/null; then kill $(lsof -iTCP:$port -sTCP:LISTEN -t) || true; fi
+  done
+}
+
+startTdf() {
+  printf "\n======== Starting the assessment pipeline on Tanzu Data Flow ========\n"
+  if ! KUBECONFIG="$TDF_KUBECONFIG" kubectl -n dataflow get svc dataflow-release-server &> /dev/null; then
+    echo "Tanzu Data Flow cluster not reachable. First time: ./tdf/install.sh (needs REGISTRY_USERNAME / REGISTRY_PASSWORD). Otherwise: podman machine start tdf; podman start tdf-control-plane (CONTAINER_CONNECTION=tdf-root); kind export kubeconfig --name tdf --kubeconfig scripts/out/kubeconfig-tdf"; return 1
+  fi
+  portForward 9393 dataflow-release-server 8080
+  portForward $TDF_BROKER_PORT dataflow-mq 5672
+  # The mock LLM runs on the laptop; the assessor pod reaches it at host.containers.internal
+  local llm=""
+  if [[ $MOCK_LLM == "true" ]]; then llm="--mock-llm"; fi
+  "$ROOT_DIR/tdf/deploy-pipeline.sh" --reuse-image $llm
+  printf "Waiting for the streams"
+  local deployed="false"
+  for ((i = 0; i < 90; i++)); do
+    local states
+    states=$(for s in assess audit; do curl -s -m 5 localhost:9393/streams/definitions/$s | python3 -c "import json,sys;print(json.load(sys.stdin).get('status'))" 2>/dev/null; done | tr '\n' ' ')
+    if [[ $states == "deployed deployed " ]]; then echo " - deployed"; deployed="true"; break; fi
+    printf "."; sleep 2
+  done
+  if [[ $deployed != "true" ]]; then echo " - gave up (assess/audit: $states); see: kubectl -n dataflow get pods"; return 1; fi
+  # Broker login for the backend; read from the cluster and never printed. The consumer must be bound at startup.
+  export RABBITMQ_PORT=$TDF_BROKER_PORT
+  RABBITMQ_USERNAME="$(brokerSecret username)"; export RABBITMQ_USERNAME
+  RABBITMQ_PASSWORD="$(brokerSecret password)"; export RABBITMQ_PASSWORD
+  export ADOPTIONASSESSMENT_CONSUMER_ENABLED=true
 }
 
 # The Config Server serves feature flags only from Git repositories, so keep a throwaway Git repo in sync with config-repo/
@@ -94,10 +143,10 @@ init() {
 }
 
 stopFrontend() {
-  if lsof -i:3000 -t &> /dev/null; then
+  if lsof -iTCP:3000 -sTCP:LISTEN -t &> /dev/null; then
     printf "\n======== Stopping frontend ========\n"
     # only the dev server on :3000 - pkill node would also kill unrelated node processes (e.g. the mock LLM, Cypress)
-    kill $(lsof -i:3000 -t) || true
+    kill $(lsof -iTCP:3000 -sTCP:LISTEN -t) || true
   fi
 }
 
@@ -125,10 +174,10 @@ startFrontend() {
 }
 
 stopBackend() {
-  if lsof -i:8080 -t &> /dev/null; then
+  if lsof -iTCP:8080 -sTCP:LISTEN -t &> /dev/null; then
     printf "\n======== Stopping backend ========\n"
     # only the backend on :8080 - pkill java would also kill the gateway and auth server launched just before it
-    kill $(lsof -i:8080 -t) || true
+    kill $(lsof -iTCP:8080 -sTCP:LISTEN -t) || true
   fi
 }
 
@@ -145,9 +194,9 @@ startBackend() {
 }
 
 stopChatServer() {
-  if lsof -i:8081 -t &> /dev/null; then
+  if lsof -iTCP:8081 -sTCP:LISTEN -t &> /dev/null; then
     printf "\n======== Stopping chat-server ========\n"
-    kill $(lsof -i:8081 -t) || true
+    kill $(lsof -iTCP:8081 -sTCP:LISTEN -t) || true
   fi
 }
 
@@ -174,6 +223,9 @@ start() {
   if [[ $CONFIG_SERVER == "true" ]]; then
     startConfigServer # before the apps: they read their configuration while starting
   fi
+  if [[ $TDF == "true" ]]; then
+    startTdf # before the backend: it reads the broker settings from the environment
+  fi
   if [[ $GATEWAY_MODE == "true" ]]; then
     BACKEND_RUN_ARGS="-Dspring-boot.run.profiles=local-gateway"
     startPlatformServices
@@ -184,6 +236,7 @@ start() {
 }
 
 stop() {
+  stopTdf
   stopMockLlm
   stopPlatformServices
   stopChatServer
@@ -201,6 +254,10 @@ testE2e() {
   if [[ $CONFIG_SERVER == "true" ]]; then
     export CYPRESS_configServer=true CYPRESS_configRepo="$CONFIG_REPO_GIT"
   fi
+  if [[ $TDF == "true" ]]; then
+    export CYPRESS_tdf=true
+    [[ $MOCK_LLM == "true" ]] && export CYPRESS_mockLlm=true
+  fi
   local suffix="" status=0
   [[ $GATEWAY_MODE == "true" ]] && suffix=":gateway"
   # keep the exit status: callers may run this in a "|| ..." context where set -e is off
@@ -213,13 +270,14 @@ testE2e() {
   return $status
 }
 
-# Flags that apply to any command: --gateway (local API Gateway + SSO), --mock-llm (scripted AI model)
+# Flags that apply to any command: --gateway (local API Gateway + SSO), --mock-llm (scripted AI model), --config-server, --tdf
 positional=()
 for arg in "$@"; do
   case $arg in
     --gateway) GATEWAY_MODE="true" ;;
     --mock-llm) MOCK_LLM="true" ;;
     --config-server) CONFIG_SERVER="true" ;;
+    --tdf) TDF="true"; CONFIG_SERVER="true" ;;
     *) positional+=("$arg") ;;
   esac
 done
@@ -262,6 +320,6 @@ stop)
   stop
   ;;
 *)
-  echo 'Unknown command. Please specify "init", "gateway-routes", "config-sync", "backend", "ci", "e2e( --quiet)", "start( --quiet)", or "stop"; add --gateway, --mock-llm and/or --config-server to start, e2e and ci'
+  echo 'Unknown command. Please specify "init", "gateway-routes", "config-sync", "backend", "ci", "e2e( --quiet)", "start( --quiet)", or "stop"; add --gateway, --mock-llm, --config-server and/or --tdf to start, e2e and ci'
   ;;
 esac

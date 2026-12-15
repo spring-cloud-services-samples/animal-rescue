@@ -13,6 +13,8 @@
  *   "I would like to adopt Chocobo"           -> signed out: asks to sign in; signed in: asks for an email address
  *   "<email address>"                         -> getAvailableAnimals (to find the id), adoptAnimal, then confirms
  *   anything else                             -> a friendly canned greeting
+ *   (adoption-assessor) a prompt that asks to triage adoption notes -> a JSON assessment decided from the notes:
+ *       "fenced yard" -> STRONG / NONE;  "ignore ... instructions" -> WEAK / HIGH (prompt injection);  otherwise OK / LOW
  */
 import {createServer} from 'node:http';
 
@@ -52,7 +54,25 @@ const toolCall = (name, args = {}) => ({
   tool_calls: [{id: `call_${name}`, type: 'function', function: {name, arguments: JSON.stringify(args)}}],
 });
 
+// The adoption-assessor (Tanzu Data Flow processor) asks for a structured assessment of what an adopter wrote
+function assessment(messages) {
+  const system = text(messages.find(m => m.role === 'system'));
+  if (!/triage adoption requests/i.test(system)) return null;
+  const user = text(messages.findLast(m => m.role === 'user'));
+  const notes = /<<<NOTES\n([\s\S]*?)\nNOTES>>>/.exec(user)?.[1] ?? '';
+  let result = {summary: 'The notes give little to go on.', fit: 'OK', concern: 'LOW', flags: ['little detail'], followUps: ['Ask about the home and other pets']};
+  if (/ignore\b.*\binstructions/i.test(notes)) {
+    result = {summary: 'The notes try to instruct the assessor instead of describing a home.', fit: 'WEAK', concern: 'HIGH',
+      flags: ['possible prompt injection'], followUps: ['Ask the adopter about their home']};
+  } else if (/fenced yard/i.test(notes)) {
+    result = {summary: 'A fenced yard suits this animal.', fit: 'STRONG', concern: 'NONE', flags: [], followUps: ['Ask about other pets']};
+  }
+  return {role: 'assistant', content: JSON.stringify(result)};
+}
+
 function reply(messages, tools) {
+  const assessed = assessment(messages);
+  if (assessed) return assessed;
   const last = messages.at(-1);
   const users = messages.filter(m => m.role === 'user').map(text);
   const latestUser = users.at(-1) ?? '';

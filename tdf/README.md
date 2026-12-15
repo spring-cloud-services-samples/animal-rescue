@@ -25,3 +25,8 @@ Pods reach LM Studio on the laptop at `http://host.containers.internal:1234/v1`.
 - `audit` = `:adoption-assessments > filter --expression=#jsonPath(payload,'$.concern')=='HIGH' | log`
 
 Facts verified on the cluster: TDF names the consumer group after the stream (queue `adoption-requests.assess`), binds a processor's channels as `input`/`output` (hence `spring.cloud.stream.function.bindings` in the assessor), injects the broker as `SPRING_RABBITMQ_*` env vars, and accepts a custom Docker app registered with no metadata URI. Rebuilds need a new image tag because the pull policy is `IfNotPresent`.
+
+## Running the stack with the pipeline
+`./scripts/local.sh start --mock-llm --tdf` (or `ci --mock-llm --tdf`) additionally: port-forwards the Data Flow server (9393) and the broker (5673), redeploys the two streams with `deploy-pipeline.sh --reuse-image` (pointing the assessor at the mock LLM, or LM Studio when `--mock-llm` is left out), waits until they are `deployed`, and starts the backend with the broker settings and the result consumer on. `--tdf` implies `--config-server` (the `adoption-assessment` flag). The Cypress spec `z-adoption-assessment.cy.js` only runs in this mode. Build the image once first with `./tdf/deploy-pipeline.sh`.
+
+If the cluster stops answering after a laptop sleep or restart: `podman machine start tdf`, `podman start tdf-control-plane` (with `CONTAINER_CONNECTION=tdf-root`), then `kind export kubeconfig --name tdf --kubeconfig scripts/out/kubeconfig-tdf`.

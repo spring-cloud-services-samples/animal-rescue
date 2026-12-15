@@ -34,7 +34,7 @@ export default defineConfig({
     strictPort: true,
     // Used when running without the API gateway (scripts/local.sh start): the backend serves form login and the API.
     proxy: {
-      '^/(animals|whoami|login|logout)': 'http://localhost:8080',
+      '^/(animals|features|whoami|login|logout)': 'http://localhost:8080',
     },
   },
 });
