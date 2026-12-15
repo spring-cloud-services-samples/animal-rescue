@@ -1,0 +1,29 @@
+spring:
+  application:
+    name: adoption-assessor
+  cloud:
+    function:
+      definition: assess
+    stream:
+      bindings:
+        assess-in-0:
+          content-type: application/json
+        assess-out-0:
+          content-type: application/json
+  ai:
+    openai:
+      # From a pod in the local kind cluster, host.containers.internal reaches LM Studio on the laptop
+      base-url: ${OPENAI_BASE_URL:http://host.containers.internal:1234/v1}
+      api-key: ${OPENAI_API_KEY:not-needed}
+      timeout: ${OPENAI_TIMEOUT:5m}
+      max-retries: 0
+      chat:
+        options:
+          model: ${OPENAI_MODEL:qwen/qwen3.6-27b}
+          temperature: 0.2
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

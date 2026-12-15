@@ -13,6 +13,7 @@
   <modules>
     <module>backend</module>
     <module>chat-server</module>
+    <module>adoption-assessor</module>
     <module>frontend</module>
     <module>e2e</module>
   </modules>

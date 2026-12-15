@@ -12,3 +12,8 @@ Deviations from the vendor quick start (all needed on an Apple-silicon laptop):
 
 Dashboard: `kubectl -n dataflow port-forward svc/dataflow-release-server 9393:8080`, then http://localhost:9393/dashboard.
 Note: `install.sh` was reconstructed from the manual steps and has not been re-run end to end.
+
+## Reaching the TDF broker from the host
+Port 5672 on the laptop may already be taken by a local RabbitMQ, so forward the TDF broker to **5673**:
+`kubectl -n dataflow port-forward svc/dataflow-mq 5673:5672 15673:15672` (AMQP / management). Credentials are in secret `dataflow-mq-default-user`.
+Pods reach LM Studio on the laptop at `http://host.containers.internal:1234/v1`.
