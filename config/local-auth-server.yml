@@ -1,0 +1,15 @@
+# Users for the Tanzu Local Authorization Server (local.sh start --gateway).
+# alice is an Animal Rescue employee; bob (and anyone else) is a potential adopter.
+tanzu:
+  local-authorization-server:
+    users:
+      - username: alice
+        password: test
+        attributes:
+          email: alice@example.com
+          roles: [employee]
+      - username: bob
+        password: test
+        attributes:
+          email: bob@example.com
+          roles: [adopter]

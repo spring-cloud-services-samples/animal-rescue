@@ -129,9 +129,9 @@ generateGatewayRoutes() {
 startPlatformServices() {
   generateGatewayRoutes
   printf "\n======== Launching local API Gateway (8889) and Local Authorization Server (9000) ========\n"
-  for service in local-auth-server api-gateway; do
-    ./mvnw -N -q tanzu-spring:launch -Dname=$service
-  done
+  # alice (employee) and bob (adopter), same as the backend's own login in plain mode: see config/local-auth-server.yml
+  SPRING_CONFIG_ADDITIONAL_LOCATION="file:$ROOT_DIR/config/local-auth-server.yml" ./mvnw -N -q tanzu-spring:launch -Dname=local-auth-server
+  ./mvnw -N -q tanzu-spring:launch -Dname=api-gateway
 }
 
 stopPlatformServices() {
@@ -229,11 +229,6 @@ start() {
   if [[ $GATEWAY_MODE == "true" ]]; then
     BACKEND_RUN_ARGS="-Dspring-boot.run.profiles=local-gateway"
     startPlatformServices
-  fi
-  if [[ $GATEWAY_MODE == "true" ]]; then
-    # The Local Authorization Server has a single user ("user"): make it the animal rescue employee. Without the gateway
-    # the employee is alice (the default) and bob is a potential adopter.
-    export ANIMAL_RESCUE_EMPLOYEES=user
   fi
   if [[ $CONFIG_SERVER != "true" ]]; then
     # No flags to read: keep chat adoption on for local runs (it is off by default so that it fails closed elsewhere)
