@@ -1,0 +1,14 @@
+# Tanzu Data Flow 2.2.2 on Podman + kind (local)
+
+`./tdf/install.sh` builds a local cluster: Podman machine (4 CPU / 8 GiB) -> kind (K8s v1.34) -> cert-manager -> Tanzu RabbitMQ operators -> Postgres -> Tanzu Data Flow.
+Needs `podman`, `kind`, `helm`, `kubectl`, and `REGISTRY_USERNAME` / `REGISTRY_PASSWORD` (Broadcom registry token) in the environment. Kubeconfig goes to `scripts/out/kubeconfig-tdf` (gitignored).
+
+Deviations from the vendor quick start (all needed on an Apple-silicon laptop):
+- **External Postgres** (`postgres.yaml`): the Tanzu PostgreSQL operator image is amd64-only and crashes under emulation.
+- **RabbitMQ `command: ["rabbitmq-server"]`** (`values.yaml`): the image entrypoint requires env vars and a writable `conf.d` that the operator does not provide.
+- **Reduced resource presets**: the defaults do not fit 4 CPUs.
+- **Rosetta**: the app catalog's stream apps are amd64-only and crash under the VM's default QEMU emulation. Creating `/etc/containers/enable-rosetta` in the machine and restarting `rosetta-activation.service` switches amd64 execution to Rosetta (survives restarts; verified with a `http | splitter | log` stream).
+- **kind node image v1.34.11**: kind's default Kubernetes is newer than TDF supports.
+
+Dashboard: `kubectl -n dataflow port-forward svc/dataflow-release-server 9393:8080`, then http://localhost:9393/dashboard.
+Note: `install.sh` was reconstructed from the manual steps and has not been re-run end to end.

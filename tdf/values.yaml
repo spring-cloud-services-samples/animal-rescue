@@ -1,0 +1,28 @@
+# Local kind cluster on Podman: Tanzu's operator-managed databases are amd64-only (the Postgres operator crashes under
+# emulation), so use a plain arm64 Postgres as the external database. RabbitMQ stays operator-managed.
+database:
+  mysql: {enabled: false}
+  postgresql: {enabled: false}
+externalDatabase:
+  enabled: true
+  server:  {type: postgresql, port: "5432", secret: tdf-server-db}
+  skipper: {type: postgresql, port: "5432", secret: tdf-skipper-db}
+
+# The chart's default 'large' presets (1 CPU / 2 GiB per component) do not fit a 4 CPU / 8 GiB local cluster
+server:  {resourcesPreset: medium}
+skipper: {resourcesPreset: medium}
+deployer: {resourcesPreset: small}   # default resources of the stream/task app pods
+rabbitmq:
+  # The Tanzu RabbitMQ image's entrypoint script wants RABBITMQ_DEFAULT_USER/PASS and to write into /etc/rabbitmq/conf.d, which the
+  # operator mounts read-only (it supplies the default user itself). Run the server binary directly instead.
+  override:
+    statefulSet:
+      spec:
+        template:
+          spec:
+            containers:
+              - name: rabbitmq
+                command: ["rabbitmq-server"]
+  resources:
+    requests: {cpu: 250m, memory: 1Gi}
+    limits: {memory: 1Gi}

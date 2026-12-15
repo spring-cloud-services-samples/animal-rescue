@@ -24,3 +24,4 @@ target/
 frontend/node/
 e2e/node/
 !config-repo/*.yaml
+!tdf/*.yaml
