@@ -111,6 +111,9 @@ public class AnimalController {
 		@RequestBody AdoptionRequest adoptionRequest
 	) {
 		LOGGER.info("Received submit adoption request from {}", principal.getName());
+		if (employees.isEmployee(principal.getName())) {
+			return Mono.error(new AccessDeniedException("Animal Rescue employees cannot adopt animals"));
+		}
 		adoptionRequest.setAnimal(animalId);
 		adoptionRequest.setAdopterName(principal.getName());
 		adoptionRequest.setRevision(1);
@@ -135,6 +138,9 @@ public class AnimalController {
 		@RequestBody AdoptionRequest adoptionRequest
 	) {
 		LOGGER.info("Received edit adoption request");
+		if (employees.isEmployee(principal.getName())) {
+			return Mono.error(new AccessDeniedException("Animal Rescue employees cannot adopt animals"));
+		}
 		return animalRepository
 				.findById(animalId)
 				.switchIfEmpty(Mono.error(() -> new IllegalArgumentException(String.format("Animal with id %s doesn't exist!", animalId))))

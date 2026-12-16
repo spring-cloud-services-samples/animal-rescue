@@ -9,6 +9,7 @@ import reactor.core.publisher.Mono;
 import io.spring.cloud.samples.animalrescue.backend.domain.AdoptionRequestRepository;
 import io.spring.cloud.samples.animalrescue.backend.domain.AdoptionRequestService;
 import io.spring.cloud.samples.animalrescue.backend.messaging.AssessmentPublisher;
+import io.spring.cloud.samples.animalrescue.backend.security.Employees;
 import io.spring.cloud.samples.animalrescue.backend.domain.Animal;
 import io.spring.cloud.samples.animalrescue.backend.domain.AnimalRepository;
 import org.slf4j.Logger;
@@ -29,14 +30,16 @@ public class AnimalRescueMcpTools {
 	private final AdoptionRequestRepository adoptionRequestRepository;
 	private final AdoptionRequestService adoptionRequests;
 	private final AssessmentPublisher assessmentPublisher;
+	private final Employees employees;
 
 	public AnimalRescueMcpTools(AnimalRepository animalRepository,
 			AdoptionRequestRepository adoptionRequestRepository, AdoptionRequestService adoptionRequests,
-			AssessmentPublisher assessmentPublisher) {
+			AssessmentPublisher assessmentPublisher, Employees employees) {
 		this.animalRepository = animalRepository;
 		this.adoptionRequestRepository = adoptionRequestRepository;
 		this.adoptionRequests = adoptionRequests;
 		this.assessmentPublisher = assessmentPublisher;
+		this.employees = employees;
 	}
 
 	@McpTool(name = "getAvailableAnimals",
@@ -65,6 +68,10 @@ public class AnimalRescueMcpTools {
 			@McpToolParam(description = "Optional notes about why the user wants to adopt") String notes
 	) {
 		LOGGER.info("MCP tool invoked: adoptAnimal(animalId={})", animalId); // no adopter name or email: personal data
+		// The tool has no caller identity, only the name given in the conversation: a best-effort check
+		if (employees.isEmployee(adopterName)) {
+			return "Error: Animal Rescue employees cannot adopt animals.";
+		}
 		return animalRepository.findById(animalId)
 				.flatMap(animal -> {
 					AdoptionRequest request = new AdoptionRequest();

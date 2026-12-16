@@ -44,12 +44,14 @@ export default class AnimalCard extends React.Component {
                             ))}
                         </div>
                     )}
-                    <div className='ui two buttons'>
-                        <AdoptionRequestModal animal={this.props.animal}
-                                              existingRequest={this.findExistingRequest()}
-                                              isSignedIn={this.props.username !== ''}
-                         />
-                    </div>
+                    {!this.props.isEmployee && (
+                        <div className='ui two buttons'>
+                            <AdoptionRequestModal animal={this.props.animal}
+                                                  existingRequest={this.findExistingRequest()}
+                                                  isSignedIn={this.props.username !== ''}
+                             />
+                        </div>
+                    )}
                 </Card.Content>
             </Card>
         );

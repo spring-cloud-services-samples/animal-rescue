@@ -13,6 +13,7 @@ import io.spring.cloud.samples.animalrescue.backend.messaging.AdoptionAssessment
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
 import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient;
 import org.springframework.cloud.stream.function.StreamBridge;
 import org.springframework.security.test.context.support.WithMockUser;
@@ -99,5 +100,28 @@ class AssessmentAccessTest {
 	void meForAnonymousIsEmpty() {
 		webTestClient.get().uri("/me").exchange().expectStatus().isOk()
 				.expectBody().jsonPath("$.username").isEqualTo("").jsonPath("$.employee").isEqualTo(false);
+	}
+
+	private static final String REQUEST = "{\"email\":\"a@email.com\",\"notes\":\"fenced yard\"}";
+
+	@Test
+	@WithMockUser(username = "alice")
+	void anEmployeeCannotSubmitAnAdoptionRequest() {
+		webTestClient.post().uri("/animals/8/adoption-requests").contentType(MediaType.APPLICATION_JSON).bodyValue(REQUEST)
+				.exchange().expectStatus().isForbidden();
+	}
+
+	@Test
+	@WithMockUser(username = "alice")
+	void anEmployeeCannotEditAnAdoptionRequest() {
+		webTestClient.put().uri("/animals/8/adoption-requests/1").contentType(MediaType.APPLICATION_JSON).bodyValue(REQUEST)
+				.exchange().expectStatus().isForbidden();
+	}
+
+	@Test
+	@WithMockUser(username = "bob")
+	void aPotentialAdopterCanSubmitAnAdoptionRequest() {
+		webTestClient.post().uri("/animals/8/adoption-requests").contentType(MediaType.APPLICATION_JSON).bodyValue(REQUEST)
+				.exchange().expectStatus().isCreated();
 	}
 }

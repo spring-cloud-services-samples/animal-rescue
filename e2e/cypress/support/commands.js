@@ -4,6 +4,7 @@
 //  - default mode: the backend's form login. Also done with cy.request: the login page is on another origin (the backend,
 //    :8080) than the app (:3000) and Cypress 15 does not drive that cross-origin navigation reliably.
 Cypress.Commands.add('login', (username = Cypress.env('username'), password = Cypress.env('password')) => {
+    cy.clearCookies(); // switching users: an existing gateway session would skip the login form
     if (Cypress.env('gateway')) {
         const html = {Accept: 'text/html,application/xhtml+xml'};
         cy.request({url: '/rescue/login', headers: html}).then(loginPage => {

@@ -4,10 +4,12 @@ const fs = require('node:fs')
 const path = require('node:path')
 
 // Two ways to run the suite:
-//   default            UI on :3000 + backend form login (alice / test)        -> scripts/local.sh start
+//   default            UI on :3000 + backend form login                       -> scripts/local.sh start
 //   CYPRESS_gateway=true   everything through the local API Gateway on :8889,
-//                          SSO login on the Local Authorization Server (user / password)
+//                          SSO login on the Local Authorization Server
 //                                                                              -> scripts/local.sh start --gateway
+// Both logins have the same two users: bob / test (a potential adopter, the default test user) and alice / test
+// (an animal rescue employee, who cannot adopt animals).
 // Other overrides (CYPRESS_ prefix): CYPRESS_BASE_URL, CYPRESS_username, CYPRESS_password,
 // CYPRESS_configServer / CYPRESS_configRepo (set by local.sh --config-server),
 // CYPRESS_backendUrl (plain mode login), CYPRESS_chatTimeout (ms to wait for an LLM reply; slow local reasoning models need e.g. 600000).
@@ -19,8 +21,9 @@ module.exports = defineConfig({
     setupNodeEvents(on, config) {
       const gateway = String(config.env.gateway) === 'true'
       config.env.gateway = gateway
-      config.env.username = config.env.username || (gateway ? 'user' : 'alice')
-      config.env.password = config.env.password || (gateway ? 'password' : 'test')
+      config.env.username = config.env.username || 'bob'
+      config.env.password = config.env.password || 'test'
+      config.env.employee = config.env.employee || 'alice'
       config.env.authServer = config.env.authServer || 'http://localhost:9000'
       config.env.backendUrl = config.env.backendUrl || 'http://localhost:8080'
       config.env.chatTimeout = Number(config.env.chatTimeout || 30000)
