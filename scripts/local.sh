@@ -102,6 +102,11 @@ startTdf() {
 syncConfigRepo() {
   mkdir -p "$CONFIG_REPO_GIT"
   rsync -a --delete --exclude .git "$CONFIG_REPO_DIR/" "$CONFIG_REPO_GIT/"
+  if [[ $TDF == "true" ]]; then
+    # --tdf has the broker and the assess stream: turn the adoption assessment flag on (config-repo/ keeps it off by default)
+    sed -i.bak -E '/^  adoption-assessment:/,/defaultVariant/ s/defaultVariant: *"?off"?/defaultVariant: "on"/' "$CONFIG_REPO_GIT/animal-rescue-backend.flags.yaml"
+    rm -f "$CONFIG_REPO_GIT/animal-rescue-backend.flags.yaml.bak"
+  fi
   (
     cd "$CONFIG_REPO_GIT"
     [[ -d .git ]] || git init -q -b main
